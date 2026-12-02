@@ -81,8 +81,14 @@
     .actions .remove { color:var(--danger); }
     .actions button:disabled { opacity:.45; }
     @media (max-width:480px) {
-      .bar { gap:6px; padding-inline:8px 6px; } .lead { display:none; } .badge { white-space:normal; padding:0 7px; }
-      .readout code { font-size:13px; } .manage { padding-inline:28px 8px; } .manage-icon { inset-inline-start:8px; }
+      .bar { display:grid; grid-template-columns:max-content minmax(0,1fr) max-content; gap:4px 6px; padding-inline:8px 6px; }
+      .lead { display:none; } .badge { grid-area:1 / 1; padding:0 7px; }
+      .readout { grid-area:1 / 2; display:block; }
+      .readout :is(code,span),.alias { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      .readout code { font-size:13px; }
+      .alias { grid-area:2 / 2 / 3 / 4; justify-self:start; max-width:100%; }
+      .control { grid-area:1 / 3; justify-self:end; }
+      .manage { padding-inline:28px 8px; } .manage-icon { inset-inline-start:8px; }
     }
   `);
   shadow.adoptedStyleSheets = [sheet];
@@ -173,10 +179,11 @@
     find('.badge').textContent = !current.domain ? '？ 未確認' :
       !storageReady ? (storageFailed ? '？ 設定を取得できません' : '… 確認中') :
       pref ? '◆ 登録済' : '○ 未登録';
-    find('.readout code').textContent = current.domain || 'ドメイン未確認';
-    find('.readout span').textContent = current.name || 'ディレクトリ名未確認';
-    find('.alias').textContent = pref?.name || '';
-    find('.alias').hidden = !pref?.name;
+    const domain = find('.readout code'), directory = find('.readout span'), alias = find('.alias');
+    domain.title = domain.textContent = current.domain || 'ドメイン未確認';
+    directory.title = directory.textContent = current.name || 'ディレクトリ名未確認';
+    alias.title = alias.textContent = pref?.name || '';
+    alias.hidden = !pref?.name;
     manage.textContent = pref ? '管理' : '登録';
     manage.disabled = !current.domain || !storageReady;
     manage.title = !current.domain ? 'ディレクトリドメインを確認できないため登録できません' :
