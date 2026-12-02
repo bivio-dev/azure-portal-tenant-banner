@@ -6,7 +6,7 @@ const path = require('node:path');
 const base = path.join(__dirname,'..','extension');
 const tenant = require('../extension/tenant.js');
 
-test('mock portal controls, profile storage, and a stale settings panel', async () => {
+function createFixture({getPrefs} = {}) {
   const made = new Map(), attrs = new Map(), listeners = new Map();
   function element(key) {
     if (!made.has(key)) made.set(key,{
@@ -33,33 +33,57 @@ test('mock portal controls, profile storage, and a stale settings panel', async 
       addEventListener(_key,fn){this.click=fn; element('swatch'+this.title).choose=fn;}
     },addEventListener(){}},
     chrome:{storage:{onChanged:{addListener(){}},local:{
-      get:async()=>({...store}),
+      get:getPrefs || (async()=>({...store})),
       set:async values=>{writes.push('set');Object.assign(store,values);},
       remove:async key=>{writes.push('delete');delete store[key];}
     }}}
   };
   vm.runInNewContext(fs.readFileSync(path.join(base,'banner.js'),'utf8'),sandbox);
-  await new Promise(setImmediate);
-  const press = key => listeners.get(key+'click')();
+  return {a,b,store,writes,attrs,element,press:key=>listeners.get(key+'click')(),
+    changeDirectory(next) {live=next; windows.hashchange();}};
+}
+const flush = () => new Promise(setImmediate);
+
+test('mock portal controls, profile storage, and a stale settings panel', async () => {
+  const {a,b,store,writes,attrs,element,press,changeDirectory}=createFixture();
+  await flush();
   assert.equal(element('.manage').textContent,'登録');
   press('.manage');
   element('.name').value='本番'; element('swatch黄黒縞').choose();
-  press('.save'); await new Promise(setImmediate);
+  press('.save'); await flush();
   assert.equal(store[tenant.key+a.domain].style,'stripe');
   assert.equal(attrs.get('.managearia-expanded'),'false');
   assert.equal(element('.manage').textContent,'管理');
-  press('.manage'); live=b; windows.hashchange();
+  press('.manage'); changeDirectory(b);
   assert.ok(element('.save').disabled && element('.remove').disabled);
-  live=a; windows.hashchange();
+  changeDirectory(a);
   assert.ok(element('.save').disabled && element('.remove').disabled);
   press('.save'); press('.remove');
   assert.deepEqual(writes,['set']);
-  press('.close'); press('.manage'); press('.remove'); await new Promise(setImmediate);
+  press('.close'); press('.manage'); press('.remove'); await flush();
   assert.equal(element('.manage').textContent,'登録');
   assert.deepEqual(writes,['set','delete']);
-  live={...a,domain:null}; windows.hashchange();
+  changeDirectory({...a,domain:null});
   assert.equal(element('.badge').textContent,'？ 未確認');
   assert.ok(element('.manage').disabled);
-  live=null; windows.hashchange();
+  changeDirectory(null);
   assert.equal(element('host').isConnected,false);
+});
+
+
+test('late local settings from A cannot revive A color after the same account moves to B', async () => {
+  const pending=Promise.withResolvers();
+  const {a,b,element,changeDirectory}=createFixture({getPrefs:()=>pending.promise});
+  changeDirectory({...a,domain:null});
+  assert.equal(element('.badge').textContent,'？ 未確認');
+  assert.equal(element('.bar').style.backgroundColor,'');
+  changeDirectory(b);
+  assert.equal(element('.readout code').textContent,b.domain);
+  pending.resolve({[tenant.key+a.domain]:{name:'A production',style:'#C62828'}});
+  await flush();
+  assert.equal(element('.badge').textContent,'○ 未登録');
+  assert.equal(element('.bar').style.backgroundColor,'');
+  assert.equal(element('.alias').textContent,'');
+  changeDirectory(a);
+  assert.equal(element('.bar').style.backgroundColor,'#C62828');
 });
