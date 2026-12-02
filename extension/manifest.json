@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Azure Portal Tenant Banner",
+  "name": "__MSG_extName__",
   "version": "0.0.8",
-  "description": "Shows the current directory above the Azure Portal header.",
+  "description": "__MSG_extDescription__",
+  "default_locale": "en",
   "permissions": ["storage"],
   "content_scripts": [{
     "matches": ["https://portal.azure.com/*"],

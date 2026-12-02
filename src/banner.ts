@@ -129,46 +129,50 @@
     }
   `);
   shadow.adoptedStyleSheets = [sheet];
+  // UI text follows Chrome's UI language via chrome.i18n; anything other than Japanese falls back to
+  // default_locale (English). User labels and Portal names are inserted as plain text, never translated.
+  const t = (name: string, ...subs: (string | number)[]) => chrome.i18n.getMessage(name, subs.map(String));
+  const h = (name: string) => t(name).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
   // Decorative outline icons are hand-drawn inline SVG (aria-hidden) so the page needs no external assets.
   const icon = (body: string, cls = '') =>
     `<svg class="icon ${cls}" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${body}</svg>`;
   const presetFields = (prefix: string) => `
-        <div class="field"><span class="label">色・柄</span><div class="presets ${prefix}presets" role="group" aria-label="色・柄プリセット"></div></div>
-        <div class="custom"><label>任意色 <input type="color" class="${prefix}color"></label><label>カラーコード <input class="hex ${prefix}hex" maxlength="7" placeholder="#RRGGBB" spellcheck="false"></label></div>`;
-  shadow.innerHTML = `<div class="bar" role="region" aria-label="現在のAzureディレクトリ">
+        <div class="field"><span class="label">${h('styleLabel')}</span><div class="presets ${prefix}presets" role="group" aria-label="${h('presetsLabel')}"></div></div>
+        <div class="custom"><label>${h('customColor')} <input type="color" class="${prefix}color"></label><label>${h('colorCode')} <input class="hex ${prefix}hex" maxlength="7" placeholder="#RRGGBB" spellcheck="false"></label></div>`;
+  shadow.innerHTML = `<div class="bar" role="region" lang="${h('lang')}" aria-label="${h('bannerLabel')}">
     <div class="start"><span class="badge" hidden></span><span class="alias"></span></div>
     <div class="center">
       <span class="readout">${icon('<path d="M2.5 13.5h11M3.5 13.5V3.5l5-1.5v11.5M8.5 5.5l4 1v7M5.5 5.5h1M5.5 8h1M5.5 10.5h1M10.5 8.5h.5M10.5 11h.5"/>','lead')}<code></code><span></span></span>
     </div>
     <div class="control">
       <div class="slot">
-        <button class="manage" type="button" aria-expanded="false" aria-controls="azure-tenant-settings">${icon('<path d="M8 3.5v9M3.5 8h9"/>','icon-plus')}${icon('<path d="M2.5 4.5h7M12.5 4.5h1M2.5 11.5h1M6.5 11.5h7"/><circle cx="11" cy="4.5" r="1.5"/><circle cx="5" cy="11.5" r="1.5"/>','icon-settings')}<span class="manage-label">登録</span></button>
-        <section class="popover" id="azure-tenant-settings" role="region" aria-label="現在のテナントの設定" hidden>
+        <button class="manage" type="button" aria-expanded="false" aria-controls="azure-tenant-settings">${icon('<path d="M8 3.5v9M3.5 8h9"/>','icon-plus')}${icon('<path d="M2.5 4.5h7M12.5 4.5h1M2.5 11.5h1M6.5 11.5h7"/><circle cx="11" cy="4.5" r="1.5"/><circle cx="5" cy="11.5" r="1.5"/>','icon-settings')}<span class="manage-label">${h('register')}</span></button>
+        <section class="popover" id="azure-tenant-settings" role="region" aria-label="${h('settingsLabel')}" hidden>
           <div class="head">${icon('<path d="M8 2a6 6 0 1 0 0 12c.9 0 1.2-.6 1-1.3-.3-.8.2-1.7 1.1-1.7H12a2 2 0 0 0 2-2A6 6 0 0 0 8 2z"/><circle cx="5" cy="7" r=".8"/><circle cx="7.5" cy="4.8" r=".8"/><circle cx="10.5" cy="5.6" r=".8"/>')}
-            <h2>現在のテナントの表示設定</h2></div>
+            <h2>${h('settingsTitle')}</h2></div>
           <p class="target"></p>
-          <label class="field"><span class="label">表示名（任意）</span><input class="name" maxlength="64" placeholder="例: 本番 PROD"></label>
+          <label class="field"><span class="label">${h('nameLabel')}</span><input class="name" maxlength="64" placeholder="${h('namePlaceholder')}"></label>
           ${presetFields('')}
           <p class="error" role="status" hidden></p>
-          <div class="actions"><button class="save primary" type="button">保存</button><button class="remove danger" type="button">削除</button><button class="close push" type="button">閉じる</button></div>
+          <div class="actions"><button class="save primary" type="button">${h('save')}</button><button class="remove danger" type="button">${h('delete')}</button><button class="close push" type="button">${h('close')}</button></div>
         </section>
       </div>
       <div class="slot">
-        <button class="admin" type="button" aria-expanded="false" aria-controls="azure-tenant-admin">${icon('<path d="M6 4.5h7.5M6 8h7.5M6 11.5h7.5"/><circle cx="3" cy="4.5" r=".7"/><circle cx="3" cy="8" r=".7"/><circle cx="3" cy="11.5" r=".7"/>')}管理</button>
-        <div class="admin-frame"><section class="popover admin-panel" id="azure-tenant-admin" role="region" aria-label="登録済みテナントの管理" hidden>
+        <button class="admin" type="button" aria-expanded="false" aria-controls="azure-tenant-admin">${icon('<path d="M6 4.5h7.5M6 8h7.5M6 11.5h7.5"/><circle cx="3" cy="4.5" r=".7"/><circle cx="3" cy="8" r=".7"/><circle cx="3" cy="11.5" r=".7"/>')}${h('manage')}</button>
+        <div class="admin-frame"><section class="popover admin-panel" id="azure-tenant-admin" role="region" aria-label="${h('managerTitle')}" hidden>
           <div class="head">${icon('<path d="M6 4.5h7.5M6 8h7.5M6 11.5h7.5"/><circle cx="3" cy="4.5" r=".7"/><circle cx="3" cy="8" r=".7"/><circle cx="3" cy="11.5" r=".7"/>')}
-            <h2>登録済みテナントの管理</h2></div>
-          <p class="note">このChromeプロファイルに保存済みのテナントだけを表示します。チェックしたテナントへ色・柄を一括適用するか、「編集」で個別に変更します。</p>
-          <ul class="tenant-list" aria-label="登録済みテナント"></ul>
-          <p class="note empty" hidden>登録済みのテナントはありません。</p>
+            <h2>${h('managerTitle')}</h2></div>
+          <p class="note">${h('managerNote')}</p>
+          <ul class="tenant-list" aria-label="${h('listLabel')}"></ul>
+          <p class="note empty" hidden>${h('emptyList')}</p>
           <div class="editor">
             <p class="editor-target"></p>
-            <label class="field admin-name-field"><span class="label">表示名（任意）</span><input class="name admin-name" maxlength="64"></label>
+            <label class="field admin-name-field"><span class="label">${h('nameLabel')}</span><input class="name admin-name" maxlength="64"></label>
             ${presetFields('admin-')}
             <p class="error admin-message" role="status" hidden></p>
-            <div class="actions"><button class="admin-save primary" type="button">適用</button><button class="admin-remove danger" type="button">削除</button><button class="admin-cancel" type="button">個別編集をやめる</button></div>
+            <div class="actions"><button class="admin-save primary" type="button">${h('apply')}</button><button class="admin-remove danger" type="button">${h('delete')}</button><button class="admin-cancel" type="button">${h('stopEditing')}</button></div>
           </div>
-          <div class="actions"><button class="admin-close push" type="button">閉じる</button></div>
+          <div class="actions"><button class="admin-close push" type="button">${h('close')}</button></div>
         </section></div>
       </div>
     </div>
@@ -187,8 +191,7 @@
   const editorTarget = find('.editor-target'), adminNameField = find('.admin-name-field'), adminName = find<HTMLInputElement>('.admin-name');
   const adminSave = find<HTMLButtonElement>('.admin-save'), adminRemove = find<HTMLButtonElement>('.admin-remove');
   const adminCancel = find<HTMLButtonElement>('.admin-cancel'), adminMessage = find('.admin-message');
-  const STALE = 'ディレクトリが変わったか確認できなくなりました。閉じて開き直してください。';
-  const CONFLICT = '別の画面で設定が変更されました。古い値で上書きしないよう、閉じて開き直してください。';
+  const STALE = t('stale'), CONFLICT = t('conflict'), INVALID = t('invalidHex');
 
   // base: fingerprint (tenant.sig) of the stored value when the panel opened; writes require storage to still match it.
   type Edit = {context:VerifiedContext; base:string; style:string; stale:boolean; busy:boolean; note:string};
@@ -204,8 +207,8 @@
   let storageReady = false, storageFailed = false, queued = false, observedURL = new URL(location.href);
 
   function stylePicker(box: HTMLElement, color: HTMLInputElement, code: HTMLInputElement, pick: (style: string) => void) {
-    const swatches = tenant.presets.map(([label, style]) => {
-      const el = document.createElement('button');
+    const swatches = tenant.presets.map(([message, style]) => {
+      const el = document.createElement('button'), label = t(message);
       el.type = 'button'; el.className = 'swatch'; el.title = label;
       el.setAttribute('aria-label', label); el.dataset.style = style;
       if (style === 'stripe') el.classList.add('stripe'); else el.style.background = style;
@@ -252,7 +255,7 @@
     save.disabled = disabled || !valid || !storageReady;
     remove.disabled = disabled || !storageReady;
     remove.hidden = !edit.base;
-    error.textContent = edit.note || (edit.stale ? STALE : changed ? CONFLICT : valid ? '' : '#RRGGBB 形式で入力してください。');
+    error.textContent = edit.note || (edit.stale ? STALE : changed ? CONFLICT : valid ? '' : INVALID);
     error.hidden = !error.textContent;
   }
   function close(restoreFocus = true) {
@@ -280,9 +283,9 @@
       const check = make('input', 'row-check') as HTMLInputElement, chip = make('span', 'chip'), text = make('span', 'row-text');
       const code = make('code', 'row-domain'), name = make('span', 'row-name'), note = make('span', 'row-note');
       const editButton = make('button', 'row-edit') as HTMLButtonElement;
-      check.type = 'checkbox'; check.setAttribute('aria-label', domain + ' を一括適用の対象にする');
+      check.type = 'checkbox'; check.setAttribute('aria-label', t('selectRow', domain));
       chip.setAttribute('aria-hidden', 'true'); code.textContent = domain;
-      editButton.type = 'button'; editButton.textContent = '編集'; editButton.setAttribute('aria-label', domain + ' を個別に編集');
+      editButton.type = 'button'; editButton.textContent = t('edit'); editButton.setAttribute('aria-label', t('editRow', domain));
       check.addEventListener('change', () => {
         if (!admin || admin.stale || admin.busy || admin.target) return;
         if (check.checked) admin.selected.add(domain); else admin.selected.delete(domain);
@@ -308,24 +311,24 @@
       const saved = prefs.get(domain), moved = changed(domain);
       const preview = !moved && (a.target === domain || (!a.target && a.picked && a.selected.has(domain)));
       paint(row.chip, preview && valid ? a.style : saved?.style);
-      row.name.textContent = (a.target === domain ? adminName.value.trim() : saved?.name) || '表示名なし';
-      row.note.textContent = moved ? '別の画面で変更されました' : preview ? 'プレビュー（未保存）' :
-        domain === current?.domain ? '現在のテナント' : '';
+      row.name.textContent = (a.target === domain ? adminName.value.trim() : saved?.name) || t('noLabel');
+      row.note.textContent = moved ? t('changedElsewhere') : preview ? t('previewUnsaved') :
+        domain === current?.domain ? t('currentDirectory') : '';
       row.note.classList.toggle('warn', moved);
       row.note.hidden = !row.note.textContent;
       row.check.checked = a.selected.has(domain);
       row.check.disabled = row.edit.disabled = lock || !!a.target || moved;
     }
-    editorTarget.textContent = a.target ? '個別編集の対象: ' + a.target :
-      targets.length ? `一括適用の対象（${targets.length}件）: ${targets.join(', ')}` : '一括適用: 対象のテナントにチェックを入れてください';
+    editorTarget.textContent = a.target ? t('editTarget', a.target) :
+      targets.length ? t('bulkTargets', targets.length, targets.join(', ')) : t('bulkNone');
     adminNameField.hidden = adminRemove.hidden = adminCancel.hidden = !a.target;
-    adminSave.textContent = a.target ? '保存' : `選択した${targets.length}件に適用`;
+    adminSave.textContent = a.target ? t('save') : t('applySelected', targets.length);
     const off = lock || !targets.length;
     adminName.disabled = off;
     adminStyle.state(a.target || a.picked ? a.style : null, off);
     adminSave.disabled = off || conflict || !valid || (!a.target && !a.picked) || !storageReady;
     adminRemove.disabled = off || conflict || !storageReady;
-    adminMessage.textContent = a.note || (a.stale ? STALE : conflict ? CONFLICT : !valid ? '#RRGGBB 形式で入力してください。' : a.done);
+    adminMessage.textContent = a.note || (a.stale ? STALE : conflict ? CONFLICT : !valid ? INVALID : a.done);
     adminMessage.classList.toggle('ok', !a.note && !a.stale && !conflict && valid && !!a.done);
     adminMessage.hidden = !adminMessage.textContent;
   }
@@ -348,21 +351,21 @@
     bar.classList.toggle('stripe', pref?.style === 'stripe');
     bar.style.backgroundColor = pref && pref.style !== 'stripe' ? pref.style : '';
     bar.style.color = pref && pref.style !== 'stripe' ? tenant.foreground(pref.style) : '';
-    // Registered/unregistered are told apart by the alias and the 設定/＋登録 button; only uncertainty gets a badge.
-    badge.textContent = !current.domain ? '？ 未確認' :
-      !storageReady ? (storageFailed ? '？ 設定を取得できません' : '… 確認中') : '';
+    // Registered/unregistered are told apart by the alias and the Settings / + Register button; only uncertainty gets a badge.
+    badge.textContent = !current.domain ? t('unverified') :
+      !storageReady ? (storageFailed ? t('storageError') : t('loading')) : '';
     badge.hidden = !badge.textContent;
     const domain = find('.readout code'), directory = find('.readout span'), alias = find('.alias');
-    domain.title = domain.textContent = current.domain || 'ドメイン未確認';
-    directory.title = directory.textContent = current.name || 'ディレクトリ名未確認';
+    domain.title = domain.textContent = current.domain || t('domainUnknown');
+    directory.title = directory.textContent = current.name || t('directoryUnknown');
     alias.title = alias.textContent = pref?.name || '';
     alias.hidden = !pref?.name;
-    manageLabel.textContent = pref ? '設定' : '登録';
+    manageLabel.textContent = pref ? t('settings') : t('register');
     // SVG elements have no .hidden property; toggle the attribute.
     plusIcon.toggleAttribute('hidden', !!pref); settingsIcon.toggleAttribute('hidden', !pref);
     manage.disabled = adminButton.disabled = !current.domain || !storageReady;
-    manage.title = !current.domain ? 'ディレクトリドメインを確認できないため登録できません' :
-      storageFailed ? '設定を読み込めませんでした' : '';
+    manage.title = !current.domain ? t('registerBlocked') :
+      storageFailed ? t('storageLoadFailed') : '';
     if (host.parentElement !== document.documentElement) document.documentElement.append(host);
     if (!document.adoptedStyleSheets.includes(layout)) document.adoptedStyleSheets.push(layout);
     updatePanel(); updateAdmin();
@@ -403,7 +406,7 @@
     sync(); if (!current || current.domain === null || !storageReady) return;
     const pref = setting(current);
     edit = {context:current, base:tenant.sig(pref), style:pref?.style || '#1565C0', stale:false, busy:false, note:''};
-    find('.target').textContent = '対象ドメイン: ' + current.domain;
+    find('.target').textContent = t('targetDomain', current.domain);
     inputName.value = pref?.name || '';
     style.show(edit.style);
     panel.hidden = false; manage.setAttribute('aria-expanded','true');
@@ -470,7 +473,7 @@
     session.busy = false;
     if (result === 'ok') { if (edit === session) close(); sync(); return; }
     session.stale = true;
-    session.note = result === 'conflict' ? CONFLICT : result === 'error' ? '設定を変更できませんでした。' : '';
+    session.note = result === 'conflict' ? CONFLICT : result === 'error' ? t('changeFailed') : '';
     if (edit === session) updatePanel();
   }
   save.addEventListener('click', () => void change(false));
@@ -500,14 +503,14 @@
       for (const [domain, value] of next) {
         if (value) a.base.set(domain, tenant.sig(value)); else { a.base.delete(domain); a.selected.delete(domain); }
       }
-      a.done = deleteEntry ? domains[0] + ' を削除しました。' : a.target ? domains[0] + ' を保存しました。' : `${domains.length}件に適用しました。`;
+      a.done = deleteEntry ? t('deleted', domains[0]) : a.target ? t('saved', domains[0]) : t('appliedCount', domains.length);
       if (!a.target) a.selected.clear();
       a.target = null; a.picked = false;
       if (deleteEntry) buildRows();
       sync(); return;
     }
     a.stale = true;
-    a.note = result === 'conflict' ? CONFLICT : result === 'error' ? '設定を変更できませんでした。' : '';
+    a.note = result === 'conflict' ? CONFLICT : result === 'error' ? t('changeFailed') : '';
     if (admin === a) updateAdmin();
   }
   adminSave.addEventListener('click', () => void apply(false));
@@ -536,6 +539,8 @@
 
   window.addEventListener('hashchange', transition);
   window.addEventListener('popstate', transition);
+  // Responsive CSS can show or hide the account text without any DOM mutation.
+  window.addEventListener('resize', schedule);
   const hasAccount = (node: Node) => node instanceof Element &&
     (node.matches(tenant.accountSelector) || node.querySelector(tenant.accountSelector) !== null);
   const observer = new MutationObserver(records => {

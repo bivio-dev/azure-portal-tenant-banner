@@ -12,3 +12,27 @@ test('prerelease, leading zero, all zero and out-of-range components are rejecte
     expect(() => tagFor(v, undefined)).toThrow('MAJOR.MINOR.PATCH');
   }
 });
+
+test('release ZIP keeps the locale folders beside the manifest, with English as the default', async () => {
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { pack, files } = await import('../scripts/package');
+  const dir = mkdtempSync(join(tmpdir(), 'tenant-banner-zip-'));
+  try {
+    const { file } = await pack(dir);
+    const read = (entry: string) => Bun.spawnSync(['unzip', '-p', file, entry]).stdout.toString();
+    const entries = Bun.spawnSync(['unzip', '-Z1', file]).stdout.toString().trim().split('\n').sort();
+    expect(entries).toEqual([...files, 'LICENSE'].sort());
+    const manifest = JSON.parse(read('manifest.json'));
+    expect(manifest.default_locale).toBe('en');
+    for (const lang of ['en', 'ja']) {
+      const messages = JSON.parse(read(`_locales/${lang}/messages.json`));
+      for (const field of [manifest.name, manifest.description]) {
+        expect(messages[field.match(/^__MSG_(\w+)__$/)[1]].message.length).toBeGreaterThan(0);
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -1,4 +1,4 @@
-// Only the signed-in account area supplies identity. Never use URL, email,
+// Only the signed-in account area supplies identity. Never use URL, email, an aria-label,
 // another directory's switch option, or a previously registered preference.
 type PresetStyle = 'stripe' | `#${string}`;
 type TenantPreference = {name:string; style:PresetStyle};
@@ -11,13 +11,15 @@ const AzureTenantBanner = (() => {
   'use strict';
   const key = 'azureTenantBanner:';
   const hex = /^#[0-9a-f]{6}$/i;
+  // [i18n message name, style]
   const presets: readonly (readonly [string, PresetStyle])[] = [
-    ['赤','#C62828'], ['橙','#E65100'], ['黄','#F9A825'],
-    ['緑','#2E7D32'], ['青','#1565C0'], ['紫','#6A1B9A'], ['黄黒縞','stripe']
+    ['colorRed','#C62828'], ['colorOrange','#E65100'], ['colorYellow','#F9A825'],
+    ['colorGreen','#2E7D32'], ['colorBlue','#1565C0'], ['colorPurple','#6A1B9A'], ['colorStripe','stripe']
   ];
   const tenantSelector = '.fxs-avatarmenu-tenant';
   const accountSelector = tenantSelector + ', .fxs-avatarmenu-username';
   const headerSelector = '.fxs-topbar, header, [role="banner"]';
+  const controlSelector = 'button, a, [role="button"]';
 
   function domain(value: string | null | undefined): string | null {
     const s = value?.trim().toLowerCase();
@@ -31,7 +33,13 @@ const AzureTenantBanner = (() => {
     const accounts = [...document.querySelectorAll<HTMLElement>(accountSelector)].filter(visible);
     const tenants = accounts.filter(el => el.matches(tenantSelector));
     const account = tenants[0] ?? accounts[0];
-    if (!account) return null;
+    if (!account) {
+      // Responsive layouts may hide the account text (display:none) but keep the account button. Such a
+      // control proves the Portal account area exists, but it cannot verify a domain: stay unverified.
+      const control = [...document.querySelectorAll<HTMLElement>(accountSelector)]
+        .map(el => el.closest<HTMLElement>(controlSelector)).find(el => el !== null && visible(el));
+      return control ? {header:control.closest<HTMLElement>(headerSelector), account:control, name:'', domain:null} : null;
+    }
     const header = account.closest<HTMLElement>(headerSelector);
     const unknown = {header, account, name:'', domain:null} as const;
     if (tenants.length !== 1) return unknown;

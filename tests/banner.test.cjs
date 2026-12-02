@@ -5,6 +5,17 @@ const vm = require('node:vm');
 const path = require('node:path');
 const base = path.join(__dirname,'..','extension');
 const tenant = require('./fixture.cjs');
+const locales = Object.fromEntries(['en','ja'].map(lang =>
+  [lang, JSON.parse(fs.readFileSync(path.join(base,'_locales',lang,'messages.json'),'utf8'))]));
+// Mirrors chrome.i18n.getMessage: UI language ja* uses ja, anything else (or a missing message) uses default_locale en.
+function i18n(uiLanguage) {
+  return {getUILanguage:()=>uiLanguage, getMessage(name, subs = []) {
+    const entry = locales[uiLanguage.split(/[-_]/)[0]]?.[name] ?? locales.en[name];
+    if (!entry) return '';
+    return entry.message.replace(/\$(\w+)\$/g, (m, key) => entry.placeholders?.[key.toLowerCase()]?.content ?? m)
+      .replace(/\$(\d)/g, (_, i) => [subs].flat()[i - 1] ?? '');
+  }};
+}
 
 // Minimal DOM: static banner parts are looked up by selector, dynamic rows/swatches are real child trees.
 class El {
@@ -25,7 +36,7 @@ class El {
   getBoundingClientRect() { return {height:40}; }
 }
 
-function createFixture({seed = {}, getPrefs, onGet} = {}) {
+function createFixture({seed = {}, getPrefs, onGet, lang = 'ja'} = {}) {
   const made = new Map(), created = [];
   const shadow = {querySelector:element, addEventListener(){}};
   function element(key) {
@@ -47,7 +58,7 @@ function createFixture({seed = {}, getPrefs, onGet} = {}) {
     window:{addEventListener:(event,fn)=>{windows[event]=fn;}},
     document:{adoptedStyleSheets:[originalSheet],documentElement:root,addEventListener(){},
       createElement:tag=>{ if (tag==='div') return element('host'); const el=new El(tag); created.push(el); return el; }},
-    chrome:{storage:{onChanged:{addListener(fn){changed.push(fn);}},local:{
+    chrome:{i18n:i18n(lang), storage:{onChanged:{addListener(fn){changed.push(fn);}},local:{
       get:getPrefs || (async keys=>{ await onGet?.(); return pick(keys); }),
       set:async values=>{ writes.push('set'); log.push(['set',Object.keys(values)]); Object.assign(store,values);
         notify(Object.fromEntries(Object.entries(values).map(([k,v])=>[k,{newValue:v}]))); },
@@ -63,10 +74,11 @@ function createFixture({seed = {}, getPrefs, onGet} = {}) {
       return [domain.textContent, {check, chip, name, note, edit, select(on = true) { check.checked = on; check.fire('change'); }}];
     }));
   }
-  return {a,b,root,document:sandbox.document,originalSheet,store,writes,log,element,swatch,rows,
+  return {a,b,root,shadow,windows,document:sandbox.document,originalSheet,store,writes,log,element,swatch,rows,
     press:key=>element(key).fire('click'),
     external(key,value) { if (value === undefined) delete store[key]; else store[key]=value; notify({[key]:{newValue:value}}); },
     changeDirectory(next) {live=next; windows.hashchange();},
+    resize(next) {live=next; windows.resize();},
     changeScope(hash) {sandbox.location.href='https://portal.azure.com/'+hash; windows.hashchange();}};
 }
 const flush = () => new Promise(setImmediate);
@@ -286,4 +298,62 @@ test('switching tenants while the manager is open never saves or deletes', async
   f.press('.admin-save'); await flush();
   assert.deepEqual(f.writes,[]);
   assert.deepEqual(plain(f.store),seeded);
+});
+
+const japanese = /[぀-ヿ㐀-鿿！-～]/;
+
+test('UI follows the Chrome UI language: Japanese for ja, English for en and any other language', async () => {
+  for (const [lang, expected] of [['ja','ja'], ['ja-JP','ja'], ['en-US','en'], ['fr','en'], ['','en']]) {
+    const f=createFixture({lang, seed:{[K('a.example.com')]:pref('本番 PROD','#C62828')}});
+    await flush();
+    const html=f.shadow.innerHTML;
+    assert.match(html, new RegExp(`class="bar" role="region" lang="${expected}"`), lang);
+    assert.ok(html.includes(`aria-label="${expected === 'ja' ? '現在のAzureディレクトリ' : 'Current Azure directory'}"`), lang);
+    if (expected === 'en') assert.doesNotMatch(html.replace(/<svg[\s\S]*?<\/svg>/g,''), japanese, lang + ': no Japanese static text');
+    assert.equal(f.element('.manage-label').textContent, expected === 'ja' ? '設定' : 'Settings');
+    assert.equal(f.element('.alias').textContent, '本番 PROD', 'user labels are shown verbatim');
+    assert.ok(f.swatch(expected === 'ja' ? '青' : 'Blue'), lang + ': color labels are translated');
+    f.press('.admin'); f.rows()['a.example.com'].select(); f.swatch(expected === 'ja' ? '青' : 'Blue','admin').fire('click');
+    assert.equal(f.element('.admin-save').textContent, expected === 'ja' ? '選択した1件に適用' : 'Apply to selected (1)');
+    assert.equal(f.element('.editor-target').textContent,
+      expected === 'ja' ? '一括適用の対象（1件）: a.example.com' : 'Bulk apply to 1 selected: a.example.com');
+    f.changeDirectory({...f.a, name:'', domain:null});
+    assert.equal(f.element('.badge').textContent, expected === 'ja' ? '？ 未確認' : '? Unverified');
+    assert.equal(f.element('.admin-message').textContent, expected === 'ja' ? locales.ja.stale.message : locales.en.stale.message);
+  }
+});
+
+test('every Japanese message has an English source with the same placeholders, and built scripts have no hard-coded UI text', () => {
+  assert.deepEqual(Object.keys(locales.ja).sort(), Object.keys(locales.en).sort());
+  for (const [name, entry] of Object.entries(locales.en)) {
+    assert.deepEqual(Object.keys(locales.ja[name].placeholders ?? {}), Object.keys(entry.placeholders ?? {}), name);
+  }
+  for (const [name] of tenant.presets) assert.ok(locales.en[name], 'preset label ' + name);
+  // tenant.js legitimately parses Japanese Portal text (full-width parentheses); only banner.js renders UI.
+  assert.doesNotMatch(fs.readFileSync(path.join(base,'banner.js'),'utf8').replace(/\/\/.*$/gm,''), japanese);
+});
+
+test('a resize alone re-reads the account area: wide → narrow (unverified) → wide, without reviving a stale panel', async () => {
+  const f=createFixture({seed:{[K('a.example.com')]:pref('A 本番','#C62828')}});
+  await flush();
+  const narrow={...f.a, account:{}, name:'', domain:null};
+  f.press('.manage');
+  f.resize(narrow); await flush();
+  assert.equal(f.element('host').isConnected, true, 'the banner stays while the account button is visible');
+  assert.equal(f.element('.badge').textContent, '？ 未確認');
+  assert.equal(f.element('.bar').style.backgroundColor, '', 'no previous color');
+  assert.equal(f.element('.alias').hidden, true, 'no previous label');
+  assert.ok(f.element('.manage').disabled && f.element('.admin').disabled);
+  assert.ok(f.element('.save').disabled && f.element('.remove').disabled);
+  f.press('.save'); f.press('.remove'); await flush();
+  f.resize(f.a); await flush();
+  assert.equal(f.element('.bar').style.backgroundColor, '#C62828');
+  assert.equal(f.element('.alias').textContent, 'A 本番');
+  assert.ok(f.element('.save').disabled, 'the panel opened before the resize stays locked until reopened');
+  f.press('.save'); await flush();
+  assert.deepEqual(f.writes, []);
+  f.resize(null); await flush();
+  assert.equal(f.element('host').isConnected, false, 'no account control, no banner');
+  f.resize(f.a); await flush();
+  assert.equal(f.element('host').isConnected, true, 'shown again when the account control returns');
 });

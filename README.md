@@ -2,85 +2,63 @@
 
 **English** | [日本語](README.ja.md)
 
-A Chrome extension that adds a banner above the Azure Portal header so you can tell which directory you are working in. It does not block or authorize any Azure operations.
+A Chrome extension that shows the current Azure Portal directory (tenant) in a banner above the Portal header, so you can tell at a glance which directory you are working in. It is a visual aid only: it does not block, restrict, or authorize anything in Azure.
 
-## Status
+## Features
 
-The domain-first design is implemented locally. Yellow-and-black stripes are one of the presets, and settings open below the Register or Settings button, and Manage lists every saved directory. Account detection, directory switching, and header placement still need validation in the live Azure Portal.
+- Shows the directory domain in the center of the banner, with the directory name next to it.
+- Optionally give a directory a label and a color: six presets, any custom color (picker or `#RRGGBB`), or yellow-and-black stripes. Text stays readable on any color, and the label appears as a chip at the left end.
+- **Register** / **Settings** edits the current directory. **Manage** lists every saved directory by domain, lets you edit one, or apply a color or pattern to several selected directories at once. Choosing a style only previews it until you apply.
+- The interface is in English or Japanese, following Chrome's UI language. Other languages use English. Your labels and Portal names are shown as they are.
+- Light and dark appearance follow your system setting. The banner keeps its own row, so it does not cover the Portal header.
+
+## How it identifies the directory
+
+- The domain is read only from the directory field in the Portal's account area, such as `Contoso (contoso.onmicrosoft.com)`.
+- If the domain cannot be verified, the banner turns gray and shows **? Unverified**. It never reuses a previous color or label, and saving is disabled. This happens, for example, while the Portal loads, or when a narrow window hides the account text but keeps the account button.
+- The extension never guesses a directory from the URL, your email address, or other hidden values.
+- Pages without a visible Portal account control show no banner.
+- If the directory changes while a panel is open, the panel locks until you reopen it. Before writing, the extension checks whether the selected entries still match what you saw.
+
+## Limitations
+
+- Works on `https://portal.azure.com/` only.
+- It depends on the Portal's page structure, which Microsoft can change. If the directory cannot be verified, the banner shows the unverified state or is hidden when the account control is unavailable.
+- Colors are per directory, not per subscription.
+
+## Install
+
+The extension is not published in the Chrome Web Store. Build it from source and load it unpacked:
+
+1. Install [Bun](https://bun.sh/) (version in `package.json` → `packageManager`) and Google Chrome.
+2. Run:
+   ```sh
+   bun install --frozen-lockfile
+   bun run build
+   ```
+3. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, and select the `extension/` folder.
+4. Reload the Azure Portal.
+
+To update, pull the latest source, run `bun run build` again, and reload the extension.
+
+## Privacy and permissions
+
+- **Permission:** `storage` only. The content script runs only on `https://portal.azure.com/*`.
+- **Storage:** labels and colors are saved in this Chrome profile with `chrome.storage.local`. They are not synced.
+- **No outbound requests:** the extension makes no network requests and collects no analytics. It does not read cookies or authentication tokens, and it does not call Azure APIs.
 
 ## Development
 
-- Git and Bun 1.4.4. See `packageManager` and `bun.lock`.
-- Chrome Manifest V3. Content scripts run only on `https://portal.azure.com/*`. Preferences use `chrome.storage.local`. There are no runtime dependencies.
-- The source in `src/` uses strict TypeScript. The only direct development dependencies are TypeScript and Chrome API type definitions. There is no bundler.
-
 ```sh
 bun install --frozen-lockfile
 bun run typecheck
-bun run test
+bun run test          # builds, then runs unit tests and checks the release ZIP layout
+bun run test:layout   # layout and behavior checks in headless Chrome (set CHROME to use another binary)
+bun run package       # writes the Chrome Web Store ZIP to artifacts/
 ```
 
-`bun run test` builds the extension and runs tests with simulated account areas. To build without running tests, use `bun run build`.
-
-## Try it locally
-
-Run `bun run build` to emit JavaScript into `extension/`. In a dedicated Chrome profile signed in to Azure, open the Extensions page, choose **Load unpacked**, select `extension/`, and reload the Portal. Test the regular view, the moment immediately after switching directories, and a directory switch with settings open.
-
-The current implementation reads only explicit English and Japanese directory or domain fields within supported account areas. If the domain cannot be verified, it does not guess or reuse the previous directory's color.
-
-## Design preview
-
-Open `design/index.html` in Chrome. No server or Azure sign-in is required.
-
-## Expected behavior
-
-- Show the directory name and domain above the standard Portal header. If configured, also show the custom label. Open settings from the right end of the banner.
-- Use gray for unregistered directories. If the domain is unverified, show a gray unverified state without reusing any previous color, and disable registration. Hide the banner when no account area is detected.
-- Configure a custom label, a color preset, a color picker, a hex value, or yellow-and-black stripes. Deleting an entry returns the banner to gray.
-- Use **Manage** to edit a saved directory by domain or apply a color or pattern to several selected directories. A preview does not change saved labels or colors.
-- If the directory changes while a panel is open, close and reopen it before saving or deleting. The extension also checks whether the selected entries still match their saved values before writing.
-- Preferences stay in the Chrome profile. The extension does not sync or transmit them, read authentication tokens or cookies, or call Azure APIs. It does not restrict operations or distinguish subscriptions within a directory.
-
-Live testing should first establish that the account area identifies the current domain reliably both during ordinary use and immediately after switching directories.
-
-References: [Chrome content scripts](https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts) · [Chrome Storage API](https://developer.chrome.com/docs/extensions/reference/api/storage)
-
-## Skills for coding agents
-
-Install `chrome-extensions` and `modern-web-guidance` from Google's [Modern Web Guidance](https://github.com/GoogleChrome/modern-web-guidance) in this project only. Codex and GitHub Copilot share the files in `.agents/skills/`; Claude Code uses project-local links. The skills are not needed to build or run the extension. Git tracks their source and content hashes in `skills-lock.json`, not the installed files.
-
-Run the following from the project root without `--global`:
-
-```sh
-DISABLE_TELEMETRY=1 bunx skills add https://github.com/GoogleChrome/modern-web-guidance \
-  --skill chrome-extensions --skill modern-web-guidance \
-  --agent codex --agent claude-code --agent github-copilot --yes
-DISABLE_TELEMETRY=1 bunx skills list
-DISABLE_TELEMETRY=1 bunx skills update --project chrome-extensions modern-web-guidance --yes
-```
-
-If the CLI registry is unavailable and the CLI is cached, use `bunx --no-install skills`. Review changes to `skills-lock.json` after an update.
-
-## Chrome Web Store ZIP
-
-The `version` in `extension/manifest.json` is the source of truth. Use the SemVer `MAJOR.MINOR.PATCH` format: the first version is `0.0.1` and its Git tag is `v0.0.1`. Store builds do not accept prerelease suffixes. A tag that does not match the manifest version fails the build.
-
-```sh
-bun install --frozen-lockfile
-bun run typecheck
-bun run test
-bun run test:layout
-RELEASE_TAG=v0.0.8 bun run package
-```
-
-The result is `artifacts/azure-portal-tenant-banner-v0.0.8.zip`. It contains `manifest.json`, `tenant.js`, `banner.js`, and `LICENSE` at the archive root. If the extension needs more files, update the allowlist in `scripts/package.ts`.
-
-- **Validate:** Pull requests and pushes to `main` run type checks, tests, the Chrome layout check, and ZIP validation without creating a tag or uploading a ZIP.
-- **Preview:** Run **Build Chrome extension package** manually with `release_tag` blank. Download the tested ZIP from **Artifacts**. No tag is created.
-- **Release:** After checking the preview (including the live Portal for UI changes), set the intended version in the manifest and run the workflow on the default branch with the matching `release_tag`. It creates the tag on the exact tested commit only after all checks and the ZIP upload succeed. Existing tags are never moved. Do not push release tags by hand.
-
-The workflow does not create a GitHub Release or submit or publish to the Chrome Web Store.
+Source is strict TypeScript in `src/`. UI text is in `extension/_locales/{en,ja}/messages.json`. There are no runtime dependencies.
 
 ## License
 
-[MIT](LICENSE). Only the year and copyright holder differ from the [SPDX MIT text](https://spdx.org/licenses/MIT.html).
+[MIT](LICENSE)
