@@ -28,3 +28,23 @@ Azure Portalで現在のディレクトリを見間違えないためのChrome�
 最初の実機確認は、Azure Portalの通常画面とディレクトリ切り替え直後で、アカウント欄から現在のドメインを安定して判別できるか。判別できないときは推測で色を付けない。
 
 参考: [Chromeのコンテンツスクリプト](https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts) · [Chrome Storage API](https://developer.chrome.com/docs/extensions/reference/api/storage)
+
+## 開発エージェント用の Skills
+
+Google 公式の [Modern Web Guidance](https://github.com/GoogleChrome/modern-web-guidance) から
+`chrome-extensions` と `modern-web-guidance` をプロジェクトにだけ導入する。
+Codex と GitHub Copilot は `.agents/skills/` の同じファイルを読み、Claude Code はプロジェクト内のリンクを使う。
+Chrome 拡張の実行・ビルドには含めない。Git には `skills-lock.json` の配布元と内容ハッシュのみを記録する。
+
+次のコマンドはプロジェクトルートで実行する（`--global` は付けない）。
+
+```sh
+DISABLE_TELEMETRY=1 bunx skills add https://github.com/GoogleChrome/modern-web-guidance \
+  --skill chrome-extensions --skill modern-web-guidance \
+  --agent codex --agent claude-code --agent github-copilot --yes
+DISABLE_TELEMETRY=1 bunx skills list
+DISABLE_TELEMETRY=1 bunx skills update --project chrome-extensions modern-web-guidance --yes
+```
+
+CLI の取得先に接続できずキャッシュがある場合は `bunx --no-install skills` を使える。
+更新時は `skills-lock.json` の差分を確認する。

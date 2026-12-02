@@ -4,3 +4,9 @@ node_modules/
 .env.*
 .serena/
 /extension/*.js
+
+# Project-only copies managed by bunx skills (see skills-lock.json).
+/.agents/skills/chrome-extensions/
+/.agents/skills/modern-web-guidance/
+/.claude/skills/chrome-extensions
+/.claude/skills/modern-web-guidance
