@@ -18,8 +18,16 @@ const fixture = `<!doctype html><meta charset="utf-8">
 </button></header>
 <main><div style="height:150vh">Portal content</div></main>
 <script>
-const chrome = {storage:{onChanged:{addListener(){}},local:{get:async()=>({})}}};
+const attachShadow = HTMLElement.prototype.attachShadow;
+HTMLElement.prototype.attachShadow = function(init) {
+  const root = attachShadow.call(this,init);
+  if (this.id === 'azure-tenant-banner-extension') window.fixtureBannerRoot = root;
+  return root;
+};
 {
+  const chrome = {storage:{onChanged:{addListener(){}},local:{get:async()=>({
+    'azureTenantBanner:example.test':{name:'Staging',style:'stripe'}
+  })}}};
   const location = {origin:'https://portal.azure.com', href:'https://portal.azure.com/'};
   ${sources.join('\n')}
 }
@@ -55,6 +63,18 @@ frame.onload = async () => {
     check(main.scrollTop > 0, 'Portal scroller did not scroll'); geometry('scroll');
     frame.style.width = '330px'; frame.style.height = '430px';
     await tick(); geometry('resize'); check(opened === 4, 'account menu did not receive clicks');
+    const root = frame.contentWindow.fixtureBannerRoot;
+    const bar = root.querySelector('.bar'), manage = root.querySelector('.manage');
+    const panel = root.querySelector('.popover'), swatch = root.querySelector('.presets .swatch.stripe');
+    const bandPattern = frame.contentWindow.getComputedStyle(bar).backgroundImage;
+    const swatchPattern = frame.contentWindow.getComputedStyle(swatch).backgroundImage;
+    check(bandPattern === swatchPattern && bandPattern.includes('12px') && bandPattern.includes('24px'),
+      'banner and swatch must have the same 12px yellow/black stripes');
+    manage.click();
+    const box = panel.getBoundingClientRect();
+    check(!panel.hidden && box.top >= manage.getBoundingClientRect().bottom && box.right <= frame.clientWidth,
+      'management panel must open under its button and fit the narrow viewport');
+    root.querySelector('.close').click();
     tenant.hidden = true; await tick();
     check(!host.isConnected && header.getBoundingClientRect().top === 0 &&
       main.getBoundingClientRect().top === 48, 'layout was not restored');

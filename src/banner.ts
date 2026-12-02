@@ -10,40 +10,92 @@
   const shadow = host.attachShadow({mode:'closed'});
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(`
-    :host { all:initial; display:block; position:fixed; inset:0 0 auto; z-index:2147483000; min-height:40px; }
-    * { box-sizing:border-box; }
-    .bar { position:relative; min-height:40px; padding:4px 10px; display:flex; gap:8px; align-items:center;
-      background:#404650; color:white; font:13px system-ui,sans-serif; }
-    .bar.stripe,.swatch.stripe { background:repeating-linear-gradient(135deg,#fbd23a 0 9px,#16181c 9px 18px); color:#111; }
-    .bar.stripe :is(.readout,.badge,.alias) { background:#fff3ac; padding:2px 6px; border-radius:3px; }
-    .badge { white-space:nowrap; } .alias { font-weight:700; overflow-wrap:anywhere; }
-    .readout { min-width:0; display:flex; flex-wrap:wrap; column-gap:8px; align-items:baseline; overflow-wrap:anywhere; }
-    .readout code { font-weight:700; } .control { margin-inline-start:auto; flex:none; position:relative; }
-    button,input { font:inherit; } button { padding:3px 8px; border:1px solid #687383; border-radius:4px; cursor:pointer; }
-    button:disabled { cursor:default; } button:focus-visible,input:focus-visible { outline:2px solid #1683e9; outline-offset:2px; }
-    .popover { position:absolute; inset-inline-end:0; top:100%; z-index:1; width:min(370px,calc(100vw - 20px));
-      max-height:calc(100dvh - 55px); overflow:auto; padding:14px; background:Canvas; color:CanvasText; border:1px solid #6b757f;
-      border-radius:6px; box-shadow:0 8px 22px #0004; color-scheme:light dark; font:13px system-ui,sans-serif; }
-    .popover[hidden], .error[hidden] { display:none; } .popover h2 { margin:0 0 8px; font-size:15px; }
-    .target { overflow-wrap:anywhere; margin:0 0 10px; } .presets,.actions,.custom { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
-    .presets { margin:5px 0 10px; } .swatch { width:26px; height:26px; padding:0; }
-    .swatch[aria-pressed=true] { outline:2px solid #1683e9; outline-offset:2px; }
-    .name { display:block; width:100%; margin:4px 0 10px; } .hex { width:8em; }
-    .actions { margin-top:12px; } .error { margin:8px 0 0; font-weight:600; }
-    @media (max-width:430px) { .bar { gap:5px; padding-inline:6px; } .badge { white-space:normal; } }
+    :host { all:initial; display:block; position:fixed; inset:0 0 auto; z-index:2147483000; min-height:40px;
+      color-scheme:light dark; --surface:light-dark(#fff,#292929); --subtle:light-dark(#f5f5f5,#1f1f1f);
+      --text:light-dark(#242424,#f0f0f0); --muted:light-dark(#616161,#adadad); --stroke:light-dark(#d1d1d1,#525252);
+      --accent:light-dark(#0f6cbd,#62abf5); --brand:#0f6cbd; --brand-hover:#115ea3; --danger:light-dark(#b10e1c,#f1707b);
+      --neutral:light-dark(#4b525c,#3a3f46); --font:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Hiragino Sans",sans-serif; }
+    * { box-sizing:border-box; } [hidden] { display:none !important; }
+    button,input { font:inherit; } button { cursor:pointer; } button:disabled { cursor:default; }
+    .icon { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:1.3; stroke-linecap:round; stroke-linejoin:round; }
+
+    .bar { position:relative; min-height:40px; padding:4px 8px 4px 12px; display:flex; gap:10px; align-items:center;
+      background:var(--neutral); color:#fff; font:13px/1.3 var(--font); box-shadow:inset 0 -1px 0 rgb(0 0 0 / .28); }
+    /* Hatch whenever registration is unavailable (unverified or loading), so "unknown" differs from "unregistered" beyond text. */
+    .bar:not(.stripe):has(.manage:disabled) { background-image:repeating-linear-gradient(135deg,rgb(255 255 255 / .08) 0 6px,transparent 6px 12px); }
+    .bar.stripe,.swatch.stripe { background:repeating-linear-gradient(135deg,#facc15 0 12px,#111 12px 24px); color:#111; }
+    .bar :focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+    .badge { flex:none; display:inline-flex; align-items:center; min-height:22px; padding:0 9px; border-radius:11px; white-space:nowrap;
+      font-size:12px; font-weight:600; border:1px solid color-mix(in srgb,currentColor 55%,transparent);
+      background:color-mix(in srgb,currentColor 12%,transparent); }
+    .readout { flex:0 1 auto; min-width:0; display:flex; flex-wrap:wrap; column-gap:8px; align-items:baseline; overflow-wrap:anywhere; }
+    .readout code { font:600 14px/1.25 "Cascadia Mono",ui-monospace,SFMono-Regular,Menlo,monospace; }
+    .readout span { font-size:12px; }
+    .alias { flex:0 0 auto; max-width:min(16em,40%); padding:2px 10px; border-radius:4px; font-weight:700; overflow-wrap:break-word;
+      background:color-mix(in srgb,currentColor 14%,transparent); box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 40%,transparent); }
+    .control { margin-inline-start:auto; flex:none; position:relative; display:flex; align-items:center; }
+    .manage { display:inline-flex; align-items:center; min-height:28px; padding:0 10px 0 30px; border-radius:4px; color:inherit; font-weight:600;
+      border:1px solid color-mix(in srgb,currentColor 50%,transparent); background:color-mix(in srgb,currentColor 10%,transparent); }
+    .manage:hover:not(:disabled) { background:color-mix(in srgb,currentColor 20%,transparent); }
+    .manage:disabled, .control:has(.manage:disabled) .manage-icon { opacity:.6; }
+    .manage-icon { position:absolute; inset-inline-start:10px; top:50%; translate:0 -50%; pointer-events:none; }
+    .bar.stripe :is(.readout,.badge,.alias,.manage) { background:#facc15; color:#111; border:1px solid #111; box-shadow:none; }
+    .bar.stripe :is(.readout,.alias) { padding:2px 8px; border-radius:4px; }
+    .bar.stripe .lead { display:none; }
+
+    .popover { position:absolute; inset-inline-end:0; top:calc(100% + 6px); z-index:1; width:min(360px,calc(100vw - 16px));
+      max-height:calc(100dvh - 56px); overflow:auto; padding:16px; display:grid; gap:12px; text-align:start;
+      background:var(--surface); color:var(--text); border:1px solid var(--stroke); border-radius:8px;
+      box-shadow:0 8px 16px rgb(0 0 0 / .14),0 0 2px rgb(0 0 0 / .12); font:13px/1.4 var(--font); }
+    .popover :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    .head { display:flex; align-items:center; gap:8px; color:var(--accent); }
+    .head h2 { margin:0; font-size:15px; font-weight:600; color:var(--text); }
+    .target { margin:0; padding:6px 10px; border-radius:4px; background:var(--subtle); font-size:12px; overflow-wrap:anywhere; }
+    .field { display:grid; gap:6px; } .label { font-size:12px; font-weight:600; color:var(--muted); }
+    .name,.hex { height:32px; padding:0 10px; border-radius:4px; color:var(--text); background:var(--surface);
+      border:1px solid var(--stroke); border-bottom-color:var(--muted); }
+    .name { display:block; width:100%; } .hex { width:8.5em; font-family:"Cascadia Mono",ui-monospace,Menlo,monospace; }
+    .name:focus,.hex:focus { border-bottom:2px solid var(--accent); }
+    .presets,.custom,.actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+    .swatch { width:28px; height:28px; padding:0; border-radius:4px; border:1px solid rgb(0 0 0 / .25); }
+    .swatch[aria-pressed=true] { outline:2px solid var(--accent); outline-offset:2px; box-shadow:inset 0 0 0 2px var(--surface); }
+    .custom label { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); }
+    input[type=color] { width:32px; height:32px; padding:2px; border:1px solid var(--stroke); border-radius:4px; background:var(--surface); }
+    .error { margin:0; padding:8px 10px; border-radius:4px; font-weight:600; border-inline-start:3px solid var(--danger);
+      background:color-mix(in srgb,var(--danger) 10%,var(--surface)); }
+    .actions { padding-top:4px; } .actions .close { margin-inline-start:auto; }
+    .actions button { min-height:32px; padding:0 14px; border-radius:4px; font-weight:600;
+      color:var(--text); background:var(--surface); border:1px solid var(--stroke); }
+    .actions button:hover:not(:disabled) { background:var(--subtle); }
+    .actions .save { color:#fff; background:var(--brand); border-color:transparent; }
+    .actions .save:hover:not(:disabled) { background:var(--brand-hover); }
+    .actions .remove { color:var(--danger); }
+    .actions button:disabled { opacity:.45; }
+    @media (max-width:480px) {
+      .bar { gap:6px; padding-inline:8px 6px; } .lead { display:none; } .badge { white-space:normal; padding:0 7px; }
+      .readout code { font-size:13px; } .manage { padding-inline:28px 8px; } .manage-icon { inset-inline-start:8px; }
+    }
   `);
   shadow.adoptedStyleSheets = [sheet];
+  // Decorative outline icons are inline SVG (aria-hidden) so the page needs no external assets.
   shadow.innerHTML = `<div class="bar" role="region" aria-label="現在のAzureディレクトリ">
-    <span class="badge"></span><span class="readout"><code></code><span></span></span><span class="alias"></span>
-    <div class="control"><button class="manage" type="button" aria-expanded="false" aria-controls="azure-tenant-settings">管理</button>
-    <section class="popover" id="azure-tenant-settings" role="region" aria-label="テナント設定" hidden>
-      <h2>テナントの表示設定</h2><p class="target"></p>
-      <label>表示名（任意）<input class="name" maxlength="64"></label>
-      <span>プリセット</span><div class="presets" role="group" aria-label="色・柄プリセット"></div>
-      <div class="custom"><label>任意色 <input type="color"></label><label>カラーコード <input class="hex" maxlength="7" placeholder="#RRGGBB"></label></div>
-      <p class="error" role="status" hidden></p>
-      <div class="actions"><button class="save" type="button">保存</button><button class="remove" type="button">削除</button><button class="close" type="button">閉じる</button></div>
-    </section></div>
+    <span class="badge"></span>
+    <svg class="icon lead" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 13.5h11M3.5 13.5V3.5l5-1.5v11.5M8.5 5.5l4 1v7M5.5 5.5h1M5.5 8h1M5.5 10.5h1M10.5 8.5h.5M10.5 11h.5"/></svg>
+    <span class="readout"><code></code><span></span></span><span class="alias"></span>
+    <div class="control">
+      <svg class="icon manage-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 4.5h7M12.5 4.5h1M2.5 11.5h1M6.5 11.5h7"/><circle cx="11" cy="4.5" r="1.5"/><circle cx="5" cy="11.5" r="1.5"/></svg>
+      <button class="manage" type="button" aria-expanded="false" aria-controls="azure-tenant-settings">管理</button>
+      <section class="popover" id="azure-tenant-settings" role="region" aria-label="テナント設定" hidden>
+        <div class="head"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 2a6 6 0 1 0 0 12c.9 0 1.2-.6 1-1.3-.3-.8.2-1.7 1.1-1.7H12a2 2 0 0 0 2-2A6 6 0 0 0 8 2z"/><circle cx="5" cy="7" r=".8"/><circle cx="7.5" cy="4.8" r=".8"/><circle cx="10.5" cy="5.6" r=".8"/></svg>
+          <h2>テナントの表示設定</h2></div>
+        <p class="target"></p>
+        <label class="field"><span class="label">表示名（任意）</span><input class="name" maxlength="64" placeholder="例: 本番 PROD"></label>
+        <div class="field"><span class="label">色・柄</span><div class="presets" role="group" aria-label="色・柄プリセット"></div></div>
+        <div class="custom"><label>任意色 <input type="color"></label><label>カラーコード <input class="hex" maxlength="7" placeholder="#RRGGBB" spellcheck="false"></label></div>
+        <p class="error" role="status" hidden></p>
+        <div class="actions"><button class="save" type="button">保存</button><button class="remove" type="button">削除</button><button class="close" type="button">閉じる</button></div>
+      </section>
+    </div>
   </div>`;
 
   const find = <T extends HTMLElement = HTMLElement>(selector: string): T => {
