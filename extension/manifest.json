@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Azure Portal Tenant Banner",
+  "version": "0.1.0",
+  "description": "Shows the current directory above the Azure Portal header.",
+  "permissions": ["storage"],
+  "content_scripts": [{
+    "matches": ["https://portal.azure.com/*"],
+    "js": ["tenant.js", "banner.js"],
+    "run_at": "document_idle"
+  }]
+}
