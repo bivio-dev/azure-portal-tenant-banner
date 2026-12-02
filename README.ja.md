@@ -67,6 +67,7 @@ Chrome の制約に合わせ、ストア用ビルドではプレリリース接�
 bun install --frozen-lockfile
 bun run typecheck
 bun run test
+bun run test:layout
 RELEASE_TAG=v0.0.8 bun run package
 ```
 
@@ -74,10 +75,11 @@ ZIP は `artifacts/azure-portal-tenant-banner-v0.0.8.zip`。入力はビルド�
 `manifest.json`、`tenant.js`、`banner.js` とルートの `LICENSE`。マニフェストとライセンスは ZIP のルートに入る。
 拡張に配布ファイルを追加するときは `scripts/package.ts` の一覧も更新する。
 
-GitHub Actions の **Build Chrome extension package** は手動で起動するか、
-`v*` タグの push で起動する。型チェック、ビルド、テスト、ZIP 作成が成功したら、
-実行結果の Artifacts からその ZIP を直接ダウンロードできる。
-ワークフローはストアへのアップロード、審査提出、公開をしない。
+- **検証**：PR と `main` への push で、型チェック、テスト、Chrome のレイアウト検証、ZIP 検証を行う。タグ作成・ZIP 登録はしない。
+- **試用**：GitHub Actions の **Build Chrome extension package** を `release_tag` が空欄のまま手動実行する。検証済み ZIP は **Artifacts** から取得でき、タグは作られない。
+- **リリース**：試用版で確認（UI 変更なら実際の Azure Portal でも確認）した後、マニフェストに正式バージョンを設定し、既定ブランチで同じバージョンの `release_tag` を指定して手動実行する。すべての検証と ZIP の登録が成功して初めて、検証済みのコミットにタグを作る。既存のタグは付け替えない。リリースタグは手動で push しない。
+
+GitHub Release の作成、Chrome Web Store への審査提出・公開は行わない。
 
 ## ライセンス
 

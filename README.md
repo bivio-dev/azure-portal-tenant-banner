@@ -68,12 +68,17 @@ The `version` in `extension/manifest.json` is the source of truth. Use the SemVe
 bun install --frozen-lockfile
 bun run typecheck
 bun run test
+bun run test:layout
 RELEASE_TAG=v0.0.8 bun run package
 ```
 
 The result is `artifacts/azure-portal-tenant-banner-v0.0.8.zip`. It contains `manifest.json`, `tenant.js`, `banner.js`, and `LICENSE` at the archive root. If the extension needs more files, update the allowlist in `scripts/package.ts`.
 
-Run **Build Chrome extension package** manually in GitHub Actions or push a `v*` tag to trigger it. After type checks, build, tests, and packaging pass, download the ZIP directly from the run's **Artifacts** section. The workflow does not upload to the store, submit for review, or publish.
+- **Validate:** Pull requests and pushes to `main` run type checks, tests, the Chrome layout check, and ZIP validation without creating a tag or uploading a ZIP.
+- **Preview:** Run **Build Chrome extension package** manually with `release_tag` blank. Download the tested ZIP from **Artifacts**. No tag is created.
+- **Release:** After checking the preview (including the live Portal for UI changes), set the intended version in the manifest and run the workflow on the default branch with the matching `release_tag`. It creates the tag on the exact tested commit only after all checks and the ZIP upload succeed. Existing tags are never moved. Do not push release tags by hand.
+
+The workflow does not create a GitHub Release or submit or publish to the Chrome Web Store.
 
 ## License
 

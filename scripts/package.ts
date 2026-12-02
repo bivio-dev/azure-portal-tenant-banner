@@ -42,7 +42,9 @@ async function pack() {
   const check = Bun.spawnSync(['unzip', '-tq', file], { stderr: 'inherit' });
   if (check.exitCode !== 0) throw new Error('Release ZIP failed integrity check');
 
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'path=artifacts/' + name + '\n');
+  if (process.env.GITHUB_OUTPUT) {
+    appendFileSync(process.env.GITHUB_OUTPUT, `path=artifacts/${name}\ntag=${tag}\n`);
+  }
   console.log('artifacts/' + name);
 }
 
