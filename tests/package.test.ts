@@ -17,7 +17,7 @@ test('release ZIP keeps the locale folders beside the manifest, with English as 
   const { mkdtempSync, rmSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
-  const { pack, files } = await import('../scripts/package');
+  const { pack, files, iconSizes } = await import('../scripts/package');
   const dir = mkdtempSync(join(tmpdir(), 'tenant-banner-zip-'));
   try {
     const { file } = await pack(dir);
@@ -26,6 +26,15 @@ test('release ZIP keeps the locale folders beside the manifest, with English as 
     expect(entries).toEqual([...files, 'LICENSE'].sort());
     const manifest = JSON.parse(read('manifest.json'));
     expect(manifest.default_locale).toBe('en');
+    expect(Object.keys(manifest.icons).map(Number)).toEqual([...iconSizes]);
+    for (const size of iconSizes) {
+      const name = `icons/icon${size}.png`;
+      expect(manifest.icons[size]).toBe(name);
+      const png = Bun.spawnSync(['unzip', '-p', file, name]).stdout;
+      expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([size, size]);
+      expect(png[25]).toBe(6); // RGBA
+    }
     for (const lang of ['en', 'ja']) {
       const messages = JSON.parse(read(`_locales/${lang}/messages.json`));
       for (const field of [manifest.name, manifest.description]) {
