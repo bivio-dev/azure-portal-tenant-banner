@@ -10,3 +10,4 @@ node_modules/
 /.agents/skills/modern-web-guidance/
 /.claude/skills/chrome-extensions
 /.claude/skills/modern-web-guidance
+/artifacts/

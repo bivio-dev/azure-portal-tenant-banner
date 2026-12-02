@@ -48,3 +48,25 @@ DISABLE_TELEMETRY=1 bunx skills update --project chrome-extensions modern-web-gu
 
 CLI の取得先に接続できずキャッシュがある場合は `bunx --no-install skills` を使える。
 更新時は `skills-lock.json` の差分を確認する。
+
+## Chrome Web Store 用 ZIP
+
+バージョンの正本は `extension/manifest.json` の `version`。SemVer の
+`MAJOR.MINOR.PATCH` を使い、初回は `0.0.1`、Git タグは `v0.0.1`。
+Chrome の制約に合わせ、ストア用ビルドではプレリリース接尾辞を使わず、タグとマニフェストの不一致はエラーにする。
+
+```sh
+bun install --frozen-lockfile
+bun run typecheck
+bun run test
+RELEASE_TAG=v0.0.1 bun run package
+```
+
+ZIP は `artifacts/azure-portal-tenant-banner-v0.0.1.zip`。入力はビルド済みの
+`manifest.json`、`tenant.js`、`banner.js` のみで、マニフェストは ZIP のルートに入る。
+拡張に配布ファイルを追加するときは `scripts/package.ts` の一覧も更新する。
+
+GitHub Actions の **Build Chrome extension package** は手動で起動するか、
+`v*` タグの push で起動する。型チェック、ビルド、テスト、ZIP 作成が成功したら、
+実行結果の Artifacts からその ZIP を直接ダウンロードできる。
+ワークフローはストアへのアップロード、審査提出、公開をしない。

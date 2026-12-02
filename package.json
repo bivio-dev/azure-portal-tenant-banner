@@ -5,7 +5,8 @@
   "scripts": {
     "typecheck": "bun --bun tsc --noEmit",
     "build": "bun --bun tsc",
-    "test": "bun run build && bun test"
+    "test": "bun run build && bun test",
+    "package": "bun scripts/package.ts"
   },
   "devDependencies": {
     "@types/chrome": "0.3.9",
