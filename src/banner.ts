@@ -30,7 +30,7 @@
     button,input { font:inherit; } button { cursor:pointer; } button:disabled { cursor:default; }
     .icon { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:1.3; stroke-linecap:round; stroke-linejoin:round; }
 
-    /* Equal flexible side columns keep the domain and alias centered; the middle column shrinks (with ellipsis) before anything overlaps. */
+    /* Equal flexible side columns keep the domain centered; the middle column shrinks (with ellipsis) before anything overlaps. */
     .bar { position:relative; min-height:40px; padding:4px 8px; display:grid; column-gap:10px; align-items:center;
       grid-template-columns:minmax(max-content,1fr) minmax(0,max-content) minmax(max-content,1fr);
       background:var(--neutral); color:#fff; font:13px/1.3 var(--font); box-shadow:inset 0 -1px 0 rgb(0 0 0 / .28); }
@@ -38,16 +38,16 @@
     .bar:not(.stripe):has(.manage:disabled) { background-image:repeating-linear-gradient(135deg,rgb(255 255 255 / .08) 0 6px,transparent 6px 12px); }
     .bar.stripe,.swatch.stripe,.chip.stripe { background:repeating-linear-gradient(135deg,#facc15 0 12px,#111 12px 24px); color:#111; }
     .bar :focus-visible { outline:2px solid currentColor; outline-offset:2px; }
-    .start { display:flex; align-items:center; min-width:0; }
+    .start { display:flex; align-items:center; gap:8px; min-width:0; }
     .badge { display:inline-flex; align-items:center; min-height:22px; padding:0 9px; border-radius:11px; white-space:nowrap;
       font-size:12px; font-weight:600; border:1px solid color-mix(in srgb,currentColor 55%,transparent);
       background:color-mix(in srgb,currentColor 12%,transparent); }
     .center { display:flex; align-items:center; justify-content:center; gap:8px; min-width:0; overflow:hidden; }
-    .readout { display:flex; align-items:baseline; gap:8px; min-width:0; }
+    .readout { display:flex; align-items:center; gap:8px; min-width:0; }
     .readout code,.readout span,.alias { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .readout code { flex:0 1 auto; font:600 14px/1.25 var(--mono); }
     .readout span { flex:0 100 auto; font-size:12px; }
-    .alias { flex:0 .25 auto; min-width:3em; padding:2px 10px; border-radius:4px; font-weight:700;
+    .alias { flex:none; max-width:min(16em,26vw); padding:2px 10px; border-radius:4px; font-weight:700;
       background:color-mix(in srgb,currentColor 14%,transparent); box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 40%,transparent); }
     .control { justify-self:end; display:flex; align-items:center; gap:6px; }
     .slot { position:relative; display:flex; align-items:center; }
@@ -56,15 +56,26 @@
       background:color-mix(in srgb,currentColor 10%,transparent); }
     :is(.manage,.admin):hover:not(:disabled) { background:color-mix(in srgb,currentColor 20%,transparent); }
     :is(.manage,.admin):disabled { opacity:.6; }
-    .bar.stripe :is(.readout,.alias) { background:#facc15; color:#111; box-shadow:none; border:0; padding:2px 8px; border-radius:4px; }
+    .bar.stripe .readout { background:#facc15; color:#111; padding:2px 8px; border-radius:4px; }
+    .bar.stripe .alias { background:#facc15; color:#111; }
     .bar.stripe :is(.badge,.manage,.admin) { background:#facc15; color:#111; border-color:#111; }
-    .bar.stripe .lead { display:none; }
 
     .popover { position:absolute; inset-inline-end:0; top:calc(100% + 6px); z-index:1; width:min(360px,calc(100vw - 16px));
       max-height:calc(100dvh - 56px); overflow:auto; padding:16px; display:grid; gap:12px; text-align:start;
       background:var(--surface); color:var(--text); border:1px solid var(--stroke); border-radius:8px;
       box-shadow:0 8px 16px rgb(0 0 0 / .14),0 0 2px rgb(0 0 0 / .12); font:13px/1.4 var(--font); }
-    .admin-panel { width:min(520px,calc(100vw - 16px)); }
+    /* Manager: a transparent frame spans from just under its button to 8px above the viewport bottom; the card inside
+       takes its content height up to that frame, and only the list scrolls. If even the fixed parts do not fit
+       (very short or zoomed viewport), the whole card scrolls so no control becomes unreachable. */
+    .admin { anchor-name:--tenant-admin; }
+    .admin-frame { position:fixed; z-index:1; inset-inline-end:8px; bottom:8px; width:min(520px,calc(100vw - 16px));
+      top:46px; top:calc(anchor(--tenant-admin bottom) + 6px); display:flex; flex-direction:column; pointer-events:none; }
+    .admin-frame:has(> .admin-panel[hidden]) { display:none; }
+    .admin-panel { position:static; inset:auto; width:auto; max-height:100%; display:flex; flex-direction:column; pointer-events:auto; }
+    .admin-panel > * { flex:none; }
+    .admin-panel > .tenant-list { flex:0 1 auto; min-height:3.5rem; }
+    .admin-panel > .tenant-list:has(> li:nth-child(2)) { min-height:6.5rem; }
+    .tenant-list:not(:has(> li)) { display:none; }
     .popover :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
     .head { display:flex; align-items:center; gap:8px; color:var(--accent); }
     .head h2 { margin:0; font-size:15px; font-weight:600; color:var(--text); }
@@ -92,7 +103,7 @@
     .actions .danger { color:var(--danger); }
     :is(.actions button,.row-edit):disabled { opacity:.45; }
 
-    .tenant-list { list-style:none; margin:0; padding:4px; display:grid; gap:2px; max-height:min(40dvh,280px); overflow:auto;
+    .tenant-list { list-style:none; margin:0; padding:4px; display:grid; align-content:start; gap:2px; overflow:auto;
       border:1px solid var(--stroke); border-radius:6px; }
     .tenant-row { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:4px; }
     .tenant-row:hover { background:var(--subtle); }
@@ -105,14 +116,15 @@
     .row-note { font-size:11px; font-weight:600; color:var(--accent); } .row-note.warn { color:var(--danger); }
     .row-edit { flex:none; min-height:28px; padding:0 10px; }
     .editor { display:grid; gap:10px; padding:12px; border-radius:6px; border:1px solid var(--stroke); }
-    .editor-target { background:transparent; padding:0; font-weight:600; font-size:13px; }
+    /* A long bulk target list scrolls inside its own few lines instead of pushing the tenant list away. */
+    .editor-target { background:transparent; padding:0; font-weight:600; font-size:13px; max-height:4.2em; overflow:auto; }
 
     @media (max-width:480px) {
       .bar { column-gap:6px; padding-inline:6px; }
       .lead,.readout span { display:none; }
       .readout code { font-size:13px; }
       .control,.slot { position:static; }
-      .popover { inset-inline-end:6px; }
+      .popover,.admin-frame { inset-inline-end:6px; }
       :is(.manage,.admin) { padding-inline:8px; gap:4px; } .admin .icon { display:none; }
     }
   `);
@@ -124,10 +136,9 @@
         <div class="field"><span class="label">色・柄</span><div class="presets ${prefix}presets" role="group" aria-label="色・柄プリセット"></div></div>
         <div class="custom"><label>任意色 <input type="color" class="${prefix}color"></label><label>カラーコード <input class="hex ${prefix}hex" maxlength="7" placeholder="#RRGGBB" spellcheck="false"></label></div>`;
   shadow.innerHTML = `<div class="bar" role="region" aria-label="現在のAzureディレクトリ">
-    <div class="start"><span class="badge" hidden></span></div>
+    <div class="start"><span class="badge" hidden></span><span class="alias"></span></div>
     <div class="center">
-      ${icon('<path d="M2.5 13.5h11M3.5 13.5V3.5l5-1.5v11.5M8.5 5.5l4 1v7M5.5 5.5h1M5.5 8h1M5.5 10.5h1M10.5 8.5h.5M10.5 11h.5"/>','lead')}
-      <span class="readout"><code></code><span></span></span><span class="alias"></span>
+      <span class="readout">${icon('<path d="M2.5 13.5h11M3.5 13.5V3.5l5-1.5v11.5M8.5 5.5l4 1v7M5.5 5.5h1M5.5 8h1M5.5 10.5h1M10.5 8.5h.5M10.5 11h.5"/>','lead')}<code></code><span></span></span>
     </div>
     <div class="control">
       <div class="slot">
@@ -144,7 +155,7 @@
       </div>
       <div class="slot">
         <button class="admin" type="button" aria-expanded="false" aria-controls="azure-tenant-admin">${icon('<path d="M6 4.5h7.5M6 8h7.5M6 11.5h7.5"/><circle cx="3" cy="4.5" r=".7"/><circle cx="3" cy="8" r=".7"/><circle cx="3" cy="11.5" r=".7"/>')}管理</button>
-        <section class="popover admin-panel" id="azure-tenant-admin" role="region" aria-label="登録済みテナントの管理" hidden>
+        <div class="admin-frame"><section class="popover admin-panel" id="azure-tenant-admin" role="region" aria-label="登録済みテナントの管理" hidden>
           <div class="head">${icon('<path d="M6 4.5h7.5M6 8h7.5M6 11.5h7.5"/><circle cx="3" cy="4.5" r=".7"/><circle cx="3" cy="8" r=".7"/><circle cx="3" cy="11.5" r=".7"/>')}
             <h2>登録済みテナントの管理</h2></div>
           <p class="note">このChromeプロファイルに保存済みのテナントだけを表示します。チェックしたテナントへ色・柄を一括適用するか、「編集」で個別に変更します。</p>
@@ -158,7 +169,7 @@
             <div class="actions"><button class="admin-save primary" type="button">適用</button><button class="admin-remove danger" type="button">削除</button><button class="admin-cancel" type="button">個別編集をやめる</button></div>
           </div>
           <div class="actions"><button class="admin-close push" type="button">閉じる</button></div>
-        </section>
+        </section></div>
       </div>
     </div>
   </div>`;
