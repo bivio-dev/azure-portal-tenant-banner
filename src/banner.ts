@@ -44,13 +44,21 @@
     </section></div>
   </div>`;
 
-  const find = s => shadow.querySelector(s);
-  const bar = find('.bar'), manage = find('.manage'), panel = find('.popover');
-  const inputName = find('.name'), picker = find('input[type=color]'), hex = find('.hex');
-  const save = find('.save'), remove = find('.remove'), error = find('.error');
-  const prefs = new Map();
-  let current = null, edit = null, shifted = null, storageReady = false, storageFailed = false;
-  let queued = false, routeHold = null, observedURL = new URL(location.href);
+  const find = <T extends HTMLElement = HTMLElement>(selector: string): T => {
+    const el = shadow.querySelector<T>(selector);
+    if (!el) throw new Error('Missing banner element: ' + selector);
+    return el;
+  };
+  const bar = find('.bar'), manage = find<HTMLButtonElement>('.manage'), panel = find('.popover');
+  const inputName = find<HTMLInputElement>('.name'), picker = find<HTMLInputElement>('input[type=color]'), hex = find<HTMLInputElement>('.hex');
+  const save = find<HTMLButtonElement>('.save'), remove = find<HTMLButtonElement>('.remove'), error = find('.error');
+  type Edit = {context:VerifiedContext; style:string; stale:boolean; busy:boolean};
+  const prefs = new Map<string,TenantPreference>();
+  let current: TenantContext | null = null;
+  let edit: Edit | null = null;
+  let shifted: {el:HTMLElement; original:string; applied:string} | null = null;
+  let routeHold: VerifiedContext | null = null;
+  let storageReady = false, storageFailed = false, queued = false, observedURL = new URL(location.href);
 
   const swatches = tenant.presets.map(([label, style]) => {
     const el = document.createElement('button');
@@ -67,7 +75,7 @@
     return el;
   });
 
-  function setting(value) { return value?.domain && prefs.get(value.domain); }
+  function setting(value: TenantContext) { return value.domain === null ? undefined : prefs.get(value.domain); }
   function invalidate() { if (edit) edit.stale = true; }
   function updatePanel(message = '') {
     if (!edit) return;
@@ -89,7 +97,7 @@
     edit = null; panel.hidden = true; manage.setAttribute('aria-expanded', 'false');
     if (restoreFocus && !manage.disabled && host.isConnected) manage.focus();
   }
-  function shiftHeader(header) {
+  function shiftHeader(header: HTMLElement | null) {
     if (shifted?.el !== header && shifted) {
       if (shifted.el.style.top === shifted.applied) shifted.el.style.top = shifted.original;
       shifted = null;
@@ -145,9 +153,9 @@
   }
   function transition() {
     const next = new URL(location.href);
-    const scope = u => u.hash.match(/^#@([^/]+)/)?.[1] || u.searchParams.get('tenant');
+    const scope = (u: URL) => u.hash.match(/^#@([^/]+)/)?.[1] || u.searchParams.get('tenant');
     if (scope(next) !== scope(observedURL)) {
-      routeHold = current?.domain ? current : routeHold;
+      routeHold = current && current.domain !== null ? current : routeHold;
       invalidate();
     }
     observedURL = next;
@@ -156,7 +164,7 @@
 
   manage.addEventListener('click', () => {
     if (edit) { close(); return; }
-    sync(); if (!current?.domain || !storageReady) return;
+    sync(); if (!current || current.domain === null || !storageReady) return;
     const pref = setting(current);
     edit = {context:current, style:pref?.style || '#1565C0', stale:false, busy:false};
     find('.target').textContent = '対象ドメイン: ' + current.domain;
@@ -168,7 +176,7 @@
   });
   find('.close').addEventListener('click', () => close());
   shadow.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && edit) { event.stopPropagation(); close(); }
+    if ((event as KeyboardEvent).key === 'Escape' && edit) { event.stopPropagation(); close(); }
   });
   document.addEventListener('pointerdown', event => {
     if (edit && !event.composedPath().includes(host)) close(false);
@@ -181,7 +189,7 @@
     updatePanel();
   });
 
-  async function change(deleteEntry) {
+  async function change(deleteEntry: boolean) {
     if (!edit || edit.busy || !storageReady) return;
     transition();
     const session = edit;
@@ -189,13 +197,15 @@
       invalidate(); updatePanel(); return;
     }
     const value = {name:inputName.value.trim(), style:session.style};
-    if (!deleteEntry && !tenant.valid(value)) return;
     const domain = session.context.domain, key = tenant.key + domain;
     session.busy = true; updatePanel();
     try {
       // A domain-specific key also prevents concurrent writes to other tenant entries from being lost.
       if (deleteEntry) { await chrome.storage.local.remove(key); prefs.delete(domain); }
-      else { await chrome.storage.local.set({[key]:value}); prefs.set(domain,value); }
+      else {
+        if (!tenant.valid(value)) { session.busy = false; updatePanel(); return; }
+        await chrome.storage.local.set({[key]:value}); prefs.set(domain,value);
+      }
       if (edit === session) close();
       sync();
     } catch {
@@ -206,13 +216,13 @@
   save.addEventListener('click', () => void change(false));
   remove.addEventListener('click', () => void change(true));
 
-  function put(key,value) {
+  function put(key: string, value: unknown) {
     if (!key.startsWith(tenant.key)) return;
     const domain = key.slice(tenant.key.length);
     if (tenant.domain(domain) !== domain) return;
     if (tenant.valid(value)) prefs.set(domain,value); else prefs.delete(domain);
   }
-  const duringLoad = new Map();
+  const duringLoad = new Map<string,unknown>();
   chrome.storage.onChanged.addListener((changes,area) => {
     if (area !== 'local') return;
     for (const [key,{newValue}] of Object.entries(changes)) {
@@ -231,9 +241,10 @@
   window.addEventListener('popstate', transition);
   const observer = new MutationObserver(records => {
     if (location.href !== observedURL.href) { transition(); return; }
-    if (!current || records.some(r =>
-      current.account.contains(r.target) || Array.from(r.addedNodes).some(n => n !== host && n.nodeType === 1) ||
-      !current.account.isConnected || (r.type === 'attributes' && r.target.contains(current.account)))) schedule();
+    const context = current;
+    if (!context || records.some(r =>
+      context.account.contains(r.target) || Array.from(r.addedNodes).some(n => n !== host && n.nodeType === 1) ||
+      !context.account.isConnected || (r.type === 'attributes' && r.target.contains(context.account)))) schedule();
   });
   observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true,
     attributes:true,attributeFilter:['aria-label','aria-hidden','hidden','inert','class','style']});

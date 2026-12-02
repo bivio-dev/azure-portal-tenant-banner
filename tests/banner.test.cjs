@@ -1,10 +1,10 @@
-const {test} = require('node:test');
+const {test} = require('bun:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const base = path.join(__dirname,'..','extension');
-const tenant = require('../extension/tenant.js');
+const tenant = require('./fixture.cjs');
 
 function createFixture({getPrefs} = {}) {
   const made = new Map(), attrs = new Map(), listeners = new Map();

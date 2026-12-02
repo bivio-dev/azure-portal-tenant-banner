@@ -1,7 +1,7 @@
-const {test, after} = require('node:test');
+const {test, afterAll} = require('bun:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const tenant = require('../extension/tenant.js');
+const tenant = require('./fixture.cjs');
 
 const header = {};
 function node(innerText, options = {}) {
@@ -17,7 +17,7 @@ function read(...nodes) {
   global.getComputedStyle = () => ({visibility:'visible'});
   return tenant.read();
 }
-after(() => { delete global.document; delete global.getComputedStyle; });
+afterAll(() => { delete global.document; delete global.getComputedStyle; });
 
 test('nothing is mounted when there is no visible account', () => {
   assert.equal(read(), null);
