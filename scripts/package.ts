@@ -2,7 +2,9 @@ import { appendFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dir, '..');
-const files = ['manifest.json', 'tenant.js', 'banner.js'] as const;
+// Paths are kept inside the ZIP: Chrome requires _locales/<lang>/messages.json beside manifest.json.
+export const iconSizes = [16, 32, 48, 128] as const;
+export const files = ['manifest.json', 'tenant.js', 'banner.js', '_locales/en/messages.json', '_locales/ja/messages.json', ...iconSizes.map(size => `icons/icon${size}.png`)] as const;
 
 export function tagFor(version: unknown, releaseTag: string | undefined) {
   if (
@@ -20,7 +22,7 @@ export function tagFor(version: unknown, releaseTag: string | undefined) {
   return tag;
 }
 
-async function pack() {
+export async function pack(dir = join(root, 'artifacts')) {
   const extension = join(root, 'extension');
   const manifest = await Bun.file(join(extension, files[0])).json();
   const tag = tagFor(manifest.version, process.env.RELEASE_TAG);
@@ -32,20 +34,23 @@ async function pack() {
 
   const license = join(root, 'LICENSE');
   if (!(await Bun.file(license).exists())) throw new Error('Missing release LICENSE');
-  const dir = join(root, 'artifacts');
   mkdirSync(dir, { recursive: true });
   const name = 'azure-portal-tenant-banner-' + tag + '.zip';
   const file = join(dir, name);
   rmSync(file, { force: true });
-  const zipped = Bun.spawnSync(['zip', '-Xjq', file, ...files, license], { cwd: extension, stderr: 'inherit' });
-  if (zipped.exitCode !== 0) throw new Error('Could not create the release ZIP');
+  const zipped = Bun.spawnSync(['zip', '-Xq', file, ...files], { cwd: extension, stderr: 'inherit' });
+  const licensed = zipped.exitCode === 0 && Bun.spawnSync(['zip', '-Xjq', file, license], { stderr: 'inherit' }).exitCode === 0;
+  if (!licensed) throw new Error('Could not create the release ZIP');
   const check = Bun.spawnSync(['unzip', '-tq', file], { stderr: 'inherit' });
   if (check.exitCode !== 0) throw new Error('Release ZIP failed integrity check');
 
+  return { name, file, tag };
+}
+
+if (import.meta.main) {
+  const { name, tag } = await pack();
   if (process.env.GITHUB_OUTPUT) {
     appendFileSync(process.env.GITHUB_OUTPUT, `path=artifacts/${name}\ntag=${tag}\n`);
   }
   console.log('artifacts/' + name);
 }
-
-if (import.meta.main) await pack();

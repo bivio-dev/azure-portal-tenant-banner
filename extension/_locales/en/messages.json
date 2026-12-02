@@ -1,0 +1,224 @@
+{
+  "extName": {
+    "message": "Azure Portal Tenant Banner"
+  },
+  "extDescription": {
+    "message": "Shows the current directory above the Azure Portal header."
+  },
+  "lang": {
+    "message": "en"
+  },
+  "bannerLabel": {
+    "message": "Current Azure directory"
+  },
+  "register": {
+    "message": "Register"
+  },
+  "settings": {
+    "message": "Settings"
+  },
+  "manage": {
+    "message": "Manage"
+  },
+  "settingsLabel": {
+    "message": "Current directory settings"
+  },
+  "settingsTitle": {
+    "message": "Display settings for this directory"
+  },
+  "nameLabel": {
+    "message": "Label (optional)"
+  },
+  "namePlaceholder": {
+    "message": "e.g. PROD"
+  },
+  "styleLabel": {
+    "message": "Color or pattern"
+  },
+  "presetsLabel": {
+    "message": "Color and pattern presets"
+  },
+  "customColor": {
+    "message": "Custom color"
+  },
+  "colorCode": {
+    "message": "Color code"
+  },
+  "save": {
+    "message": "Save"
+  },
+  "delete": {
+    "message": "Delete"
+  },
+  "close": {
+    "message": "Close"
+  },
+  "managerTitle": {
+    "message": "Saved directories"
+  },
+  "managerNote": {
+    "message": "Only directories saved in this Chrome profile are listed. Check directories to apply one color or pattern to all of them, or choose Edit to change one."
+  },
+  "listLabel": {
+    "message": "Saved directories"
+  },
+  "emptyList": {
+    "message": "No saved directories."
+  },
+  "apply": {
+    "message": "Apply"
+  },
+  "stopEditing": {
+    "message": "Stop editing"
+  },
+  "stale": {
+    "message": "The directory changed or can no longer be verified. Close and reopen this panel."
+  },
+  "conflict": {
+    "message": "These settings were changed elsewhere. Close and reopen this panel so older values are not saved."
+  },
+  "invalidHex": {
+    "message": "Enter the color as #RRGGBB."
+  },
+  "selectRow": {
+    "message": "Include $DOMAIN$ in bulk apply",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "edit": {
+    "message": "Edit"
+  },
+  "editRow": {
+    "message": "Edit $DOMAIN$",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "noLabel": {
+    "message": "No label"
+  },
+  "changedElsewhere": {
+    "message": "Changed elsewhere"
+  },
+  "previewUnsaved": {
+    "message": "Preview (not saved)"
+  },
+  "currentDirectory": {
+    "message": "Current directory"
+  },
+  "editTarget": {
+    "message": "Editing: $DOMAIN$",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "bulkTargets": {
+    "message": "Bulk apply to $COUNT$ selected: $DOMAINS$",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "domains": {
+        "content": "$2"
+      }
+    }
+  },
+  "bulkNone": {
+    "message": "Bulk apply: check the directories to change"
+  },
+  "applySelected": {
+    "message": "Apply to selected ($COUNT$)",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "appliedCount": {
+    "message": "Applied to $COUNT$ selected.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "saved": {
+    "message": "Saved $DOMAIN$.",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "deleted": {
+    "message": "Deleted $DOMAIN$.",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "changeFailed": {
+    "message": "Could not change the settings."
+  },
+  "targetDomain": {
+    "message": "Domain: $DOMAIN$",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "unverified": {
+    "message": "? Unverified"
+  },
+  "loading": {
+    "message": "… Checking"
+  },
+  "storageError": {
+    "message": "? Settings unavailable"
+  },
+  "domainUnknown": {
+    "message": "Domain not verified"
+  },
+  "directoryUnknown": {
+    "message": "Directory name not verified"
+  },
+  "registerBlocked": {
+    "message": "Registration is unavailable because the directory domain cannot be verified."
+  },
+  "storageLoadFailed": {
+    "message": "Could not load settings"
+  },
+  "colorRed": {
+    "message": "Red"
+  },
+  "colorOrange": {
+    "message": "Orange"
+  },
+  "colorYellow": {
+    "message": "Yellow"
+  },
+  "colorGreen": {
+    "message": "Green"
+  },
+  "colorBlue": {
+    "message": "Blue"
+  },
+  "colorPurple": {
+    "message": "Purple"
+  },
+  "colorStripe": {
+    "message": "Yellow and black stripes"
+  },
+  "moreActions": {
+    "message": "Directory actions"
+  }
+}

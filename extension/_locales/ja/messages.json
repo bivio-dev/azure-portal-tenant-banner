@@ -1,0 +1,224 @@
+{
+  "extName": {
+    "message": "Azure Portal テナントバナー"
+  },
+  "extDescription": {
+    "message": "Azure Portal のヘッダーの上に現在のディレクトリを表示します。"
+  },
+  "lang": {
+    "message": "ja"
+  },
+  "bannerLabel": {
+    "message": "現在のAzureディレクトリ"
+  },
+  "register": {
+    "message": "登録"
+  },
+  "settings": {
+    "message": "設定"
+  },
+  "manage": {
+    "message": "管理"
+  },
+  "settingsLabel": {
+    "message": "現在のテナントの設定"
+  },
+  "settingsTitle": {
+    "message": "現在のテナントの表示設定"
+  },
+  "nameLabel": {
+    "message": "表示名（任意）"
+  },
+  "namePlaceholder": {
+    "message": "例: 本番 PROD"
+  },
+  "styleLabel": {
+    "message": "色・柄"
+  },
+  "presetsLabel": {
+    "message": "色・柄プリセット"
+  },
+  "customColor": {
+    "message": "任意色"
+  },
+  "colorCode": {
+    "message": "カラーコード"
+  },
+  "save": {
+    "message": "保存"
+  },
+  "delete": {
+    "message": "削除"
+  },
+  "close": {
+    "message": "閉じる"
+  },
+  "managerTitle": {
+    "message": "登録済みテナントの管理"
+  },
+  "managerNote": {
+    "message": "このChromeプロファイルに保存済みのテナントだけを表示します。チェックしたテナントへ色・柄を一括適用するか、「編集」で個別に変更します。"
+  },
+  "listLabel": {
+    "message": "登録済みテナント"
+  },
+  "emptyList": {
+    "message": "登録済みのテナントはありません。"
+  },
+  "apply": {
+    "message": "適用"
+  },
+  "stopEditing": {
+    "message": "個別編集をやめる"
+  },
+  "stale": {
+    "message": "ディレクトリが変わったか確認できなくなりました。閉じて開き直してください。"
+  },
+  "conflict": {
+    "message": "別の画面で設定が変更されました。古い値で上書きしないよう、閉じて開き直してください。"
+  },
+  "invalidHex": {
+    "message": "#RRGGBB 形式で入力してください。"
+  },
+  "selectRow": {
+    "message": "$DOMAIN$ を一括適用の対象にする",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "edit": {
+    "message": "編集"
+  },
+  "editRow": {
+    "message": "$DOMAIN$ を個別に編集",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "noLabel": {
+    "message": "表示名なし"
+  },
+  "changedElsewhere": {
+    "message": "別の画面で変更されました"
+  },
+  "previewUnsaved": {
+    "message": "プレビュー（未保存）"
+  },
+  "currentDirectory": {
+    "message": "現在のテナント"
+  },
+  "editTarget": {
+    "message": "個別編集の対象: $DOMAIN$",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "bulkTargets": {
+    "message": "一括適用の対象（$COUNT$件）: $DOMAINS$",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "domains": {
+        "content": "$2"
+      }
+    }
+  },
+  "bulkNone": {
+    "message": "一括適用: 対象のテナントにチェックを入れてください"
+  },
+  "applySelected": {
+    "message": "選択した$COUNT$件に適用",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "appliedCount": {
+    "message": "$COUNT$件に適用しました。",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "saved": {
+    "message": "$DOMAIN$ を保存しました。",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "deleted": {
+    "message": "$DOMAIN$ を削除しました。",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "changeFailed": {
+    "message": "設定を変更できませんでした。"
+  },
+  "targetDomain": {
+    "message": "対象ドメイン: $DOMAIN$",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "unverified": {
+    "message": "？ 未確認"
+  },
+  "loading": {
+    "message": "… 確認中"
+  },
+  "storageError": {
+    "message": "？ 設定を取得できません"
+  },
+  "domainUnknown": {
+    "message": "ドメイン未確認"
+  },
+  "directoryUnknown": {
+    "message": "ディレクトリ名未確認"
+  },
+  "registerBlocked": {
+    "message": "ディレクトリドメインを確認できないため登録できません"
+  },
+  "storageLoadFailed": {
+    "message": "設定を読み込めませんでした"
+  },
+  "colorRed": {
+    "message": "赤"
+  },
+  "colorOrange": {
+    "message": "橙"
+  },
+  "colorYellow": {
+    "message": "黄"
+  },
+  "colorGreen": {
+    "message": "緑"
+  },
+  "colorBlue": {
+    "message": "青"
+  },
+  "colorPurple": {
+    "message": "紫"
+  },
+  "colorStripe": {
+    "message": "黄黒縞"
+  },
+  "moreActions": {
+    "message": "ディレクトリの操作"
+  }
+}
