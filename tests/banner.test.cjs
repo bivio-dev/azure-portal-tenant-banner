@@ -6,73 +6,107 @@ const path = require('node:path');
 const base = path.join(__dirname,'..','extension');
 const tenant = require('./fixture.cjs');
 
-function createFixture({getPrefs} = {}) {
-  const made = new Map(), attrs = new Map(), listeners = new Map();
+// Minimal DOM: static banner parts are looked up by selector, dynamic rows/swatches are real child trees.
+class El {
+  constructor(tag) {
+    const classes = new Set();
+    Object.assign(this, {tagName:tag, children:[], listeners:{}, attrs:{}, style:{}, dataset:{}, hidden:false, disabled:false,
+      checked:false, value:'', textContent:'', title:'', className:'', isConnected:false, parentElement:null,
+      classList:{add:(...c)=>c.forEach(x=>classes.add(x)), toggle:(c,on=!classes.has(c))=>on?classes.add(c):classes.delete(c), contains:c=>classes.has(c)}});
+  }
+  append(...els) { for (const el of els) { el.parentElement=this; this.children.push(el); } }
+  replaceChildren(...els) { this.children=[]; this.append(...els); }
+  addEventListener(type,fn) { (this.listeners[type] ||= []).push(fn); }
+  fire(type) { for (const fn of this.listeners[type] || []) fn({target:this}); }
+  setAttribute(k,v) { this.attrs[k]=String(v); }
+  getAttribute(k) { return this.attrs[k] ?? null; }
+  toggleAttribute(k,on) { if (on) this.attrs[k]=''; else delete this.attrs[k]; }
+  focus() {} remove() { this.isConnected=false; this.parentElement=null; }
+  getBoundingClientRect() { return {height:40}; }
+}
+
+function createFixture({seed = {}, getPrefs, onGet} = {}) {
+  const made = new Map(), created = [];
+  const shadow = {querySelector:element, addEventListener(){}};
   function element(key) {
-    if (!made.has(key)) made.set(key,{
-      hidden:false, disabled:false, classList:{add(){},toggle(){}},
-      style:{}, dataset:{}, isConnected:false,
-      focus(){}, remove(){this.isConnected=false;this.parentElement=null;}, append(){}, getBoundingClientRect:()=>({height:40}),
-      addEventListener(event,fn){listeners.set(key+event,fn);},
-      setAttribute(k,v){attrs.set(key+k,v);},
-      attachShadow:()=>({querySelector:element,addEventListener(){}})
-    });
+    if (!made.has(key)) made.set(key, Object.assign(new El(key), {attachShadow:()=>shadow}));
     return made.get(key);
   }
   const root={append(el){el.isConnected=true;el.parentElement=this;}};
   const originalSheet={};
   const a={header:{},account:{},domain:'a.example.com',name:'A'}, b={...a,domain:'b.example.com',name:'B'};
   let live=a;
-  const store={}, writes=[], windows = {};
+  const store={...seed}, writes=[], log=[], windows={}, changed=[];
+  const notify = changes => queueMicrotask(() => changed.forEach(fn => fn(changes,'local')));
+  const pick = keys => keys == null ? {...store} : Object.fromEntries([keys].flat().filter(k => k in store).map(k => [k,store[k]]));
   const sandbox={
     URL, queueMicrotask, console, location:{origin:'https://portal.azure.com',href:'https://portal.azure.com/'},
     AzureTenantBanner:{...tenant,read:()=>live},
     CSSStyleSheet: class {replaceSync(css){this.css=css;}},
-    MutationObserver:class {observe(){}}, ResizeObserver:class {observe(){}},
-    window:{innerHeight:800,addEventListener:(event,fn)=>{windows[event]=fn;}},
-    document:{adoptedStyleSheets:[originalSheet],documentElement:root,createElement:tag=>tag==='div'?element('host'):{
-      classList:{add(){}},style:{},dataset:{},setAttribute(k,v){this[k]=v;},
-      addEventListener(_key,fn){this.click=fn; element('swatch'+this.title).choose=fn;}
-    },addEventListener(){}},
-    chrome:{storage:{onChanged:{addListener(){}},local:{
-      get:getPrefs || (async()=>({...store})),
-      set:async values=>{writes.push('set');Object.assign(store,values);},
-      remove:async key=>{writes.push('delete');delete store[key];}
+    MutationObserver:class {observe(){}},
+    window:{addEventListener:(event,fn)=>{windows[event]=fn;}},
+    document:{adoptedStyleSheets:[originalSheet],documentElement:root,addEventListener(){},
+      createElement:tag=>{ if (tag==='div') return element('host'); const el=new El(tag); created.push(el); return el; }},
+    chrome:{storage:{onChanged:{addListener(fn){changed.push(fn);}},local:{
+      get:getPrefs || (async keys=>{ await onGet?.(); return pick(keys); }),
+      set:async values=>{ writes.push('set'); log.push(['set',Object.keys(values)]); Object.assign(store,values);
+        notify(Object.fromEntries(Object.entries(values).map(([k,v])=>[k,{newValue:v}]))); },
+      remove:async keys=>{ writes.push('delete'); log.push(['delete',[keys].flat()]);
+        for (const k of [keys].flat()) delete store[k]; notify(Object.fromEntries([keys].flat().map(k=>[k,{}]))); }
     }}}
   };
   vm.runInNewContext(fs.readFileSync(path.join(base,'banner.js'),'utf8'),sandbox);
-  return {a,b,root,document:sandbox.document,originalSheet,store,writes,attrs,element,press:key=>listeners.get(key+'click')(),
+  const swatch = (title, group) => created.filter(el => el.className === 'swatch' && el.title === title)[group === 'admin' ? 1 : 0];
+  function rows() {
+    return Object.fromEntries(element('.tenant-list').children.map(li => {
+      const [main, edit] = li.children, [check, chip, text] = main.children, [domain, name, note] = text.children;
+      return [domain.textContent, {check, chip, name, note, edit, select(on = true) { check.checked = on; check.fire('change'); }}];
+    }));
+  }
+  return {a,b,root,document:sandbox.document,originalSheet,store,writes,log,element,swatch,rows,
+    press:key=>element(key).fire('click'),
+    external(key,value) { if (value === undefined) delete store[key]; else store[key]=value; notify({[key]:{newValue:value}}); },
     changeDirectory(next) {live=next; windows.hashchange();},
     changeScope(hash) {sandbox.location.href='https://portal.azure.com/'+hash; windows.hashchange();}};
 }
 const flush = () => new Promise(setImmediate);
+const pref = (name, style) => ({name, style});
+const K = domain => tenant.key + domain;
+// Values written inside the VM come from another realm; compare them as plain data.
+const plain = value => JSON.parse(JSON.stringify(value));
 
 test('mock portal controls, profile storage, and a stale settings panel', async () => {
-  const {a,b,store,writes,attrs,element,press,changeDirectory}=createFixture();
+  const {a,b,store,writes,element,swatch,press,changeDirectory}=createFixture();
   await flush();
-  assert.equal(element('.manage').textContent,'登録');
+  assert.equal(element('.manage-label').textContent,'登録');
+  assert.equal(element('.icon-plus').getAttribute('hidden'),null);
+  assert.equal(element('.icon-settings').getAttribute('hidden'),'');
+  assert.equal(element('.badge').hidden,true);
   press('.manage');
-  element('.name').value='本番'; element('swatch黄黒縞').choose();
+  element('.name').value='本番'; swatch('黄黒縞').fire('click');
   press('.save'); await flush();
-  assert.equal(store[tenant.key+a.domain].style,'stripe');
-  assert.equal(attrs.get('.managearia-expanded'),'false');
-  assert.equal(element('.manage').textContent,'管理');
+  assert.equal(store[K(a.domain)].style,'stripe');
+  assert.equal(element('.manage').getAttribute('aria-expanded'),'false');
+  assert.equal(element('.manage-label').textContent,'設定');
+  assert.equal(element('.icon-plus').getAttribute('hidden'),'');
+  assert.equal(element('.icon-settings').getAttribute('hidden'),null);
+  assert.equal(element('.badge').hidden,true, 'registered tenants have no permanent badge');
   press('.manage'); changeDirectory(b);
   assert.ok(element('.save').disabled && element('.remove').disabled);
   changeDirectory(a);
   assert.ok(element('.save').disabled && element('.remove').disabled);
-  press('.save'); press('.remove');
+  press('.save'); press('.remove'); await flush();
   assert.deepEqual(writes,['set']);
   press('.close'); press('.manage'); press('.remove'); await flush();
-  assert.equal(element('.manage').textContent,'登録');
+  assert.equal(element('.manage-label').textContent,'登録');
   assert.deepEqual(writes,['set','delete']);
   changeDirectory({...a,domain:null});
   assert.equal(element('.badge').textContent,'？ 未確認');
-  assert.ok(element('.manage').disabled);
+  assert.equal(element('.badge').hidden,false);
+  assert.ok(element('.manage').disabled && element('.admin').disabled);
   changeDirectory(null);
   assert.equal(element('host').isConnected,false);
 });
-
 
 test('late local settings from A cannot revive A color after the same account moves to B', async () => {
   const pending=Promise.withResolvers();
@@ -82,9 +116,10 @@ test('late local settings from A cannot revive A color after the same account mo
   assert.equal(element('.bar').style.backgroundColor,'');
   changeDirectory(b);
   assert.equal(element('.readout code').textContent,b.domain);
-  pending.resolve({[tenant.key+a.domain]:{name:'A production',style:'#C62828'}});
+  pending.resolve({[K(a.domain)]:pref('A production','#C62828')});
   await flush();
-  assert.equal(element('.badge').textContent,'○ 未登録');
+  assert.equal(element('.badge').hidden,true);
+  assert.equal(element('.manage-label').textContent,'登録');
   assert.equal(element('.bar').style.backgroundColor,'');
   assert.equal(element('.alias').textContent,'');
   changeDirectory(a);
@@ -92,9 +127,7 @@ test('late local settings from A cannot revive A color after the same account mo
 });
 
 test('fallback shows a verified directory without a known header and turns gray as soon as it is unknown', async () => {
-  const {a,b,root,element,press,changeDirectory,writes}=createFixture({
-    getPrefs:async()=>({[tenant.key+'a.example.com']:{name:'A production',style:'#C62828'}})
-  });
+  const {a,b,root,element,press,changeDirectory,writes}=createFixture({seed:{[K('a.example.com')]:pref('A production','#C62828')}});
   await flush();
   changeDirectory({...a,header:null});
   assert.equal(element('host').parentElement,root);
@@ -105,7 +138,7 @@ test('fallback shows a verified directory without a known header and turns gray 
   assert.equal(element('.badge').textContent,'？ 未確認');
   assert.equal(element('.bar').style.backgroundColor,'');
   assert.ok(element('.save').disabled && element('.remove').disabled);
-  press('.save'); press('.remove');
+  press('.save'); press('.remove'); await flush();
   assert.deepEqual(writes,[]);
   changeDirectory(b);
   assert.equal(element('host').parentElement,root);
@@ -114,9 +147,7 @@ test('fallback shows a verified directory without a known header and turns gray 
 });
 
 test('a directory navigation grays out the old DOM even before it is replaced', async () => {
-  const {a,b,element,changeScope,changeDirectory}=createFixture({
-    getPrefs:async()=>({[tenant.key+'a.example.com']:{name:'A production',style:'#C62828'}})
-  });
+  const {a,b,element,changeScope,changeDirectory}=createFixture({seed:{[K('a.example.com')]:pref('A production','#C62828')}});
   await flush();
   assert.equal(element('.bar').style.backgroundColor,'#C62828');
   changeScope('#@b.example.com/home');
@@ -127,7 +158,6 @@ test('a directory navigation grays out the old DOM even before it is replaced', 
   assert.notEqual(element('.readout code').textContent,a.domain);
   assert.equal(element('.bar').style.backgroundColor,'');
 });
-
 
 test('reserved layout exists only while a banner is mounted and preserves other stylesheets', async () => {
   const {a,document,originalSheet,element,changeDirectory}=createFixture();
@@ -141,4 +171,119 @@ test('reserved layout exists only while a banner is mounted and preserves other 
   assert.deepEqual(document.adoptedStyleSheets,[originalSheet]);
   changeDirectory(a);
   assert.deepEqual(document.adoptedStyleSheets,[originalSheet,layout]);
+});
+
+const seeded = {
+  [K('a.example.com')]:pref('A 本番','#C62828'),
+  [K('b.example.com')]:pref('B 検証','#2E7D32'),
+  [K('c.example.com')]:pref('C 開発','stripe'),
+};
+
+test('manager lists only saved tenants and bulk-applies a previewed style to the selected ones only', async () => {
+  const f=createFixture({seed:{...seeded}});
+  await flush();
+  f.press('.admin');
+  const r=f.rows();
+  assert.deepEqual(Object.keys(r),['a.example.com','b.example.com','c.example.com']);
+  assert.equal(r['a.example.com'].note.textContent,'現在のテナント');
+  // Nothing selected: applying is impossible even if forced.
+  assert.ok(f.element('.admin-save').disabled);
+  f.press('.admin-save'); await flush();
+  assert.deepEqual(f.writes,[]);
+  r['a.example.com'].select(); r['c.example.com'].select();
+  assert.ok(f.element('.admin-save').disabled, 'a style must be chosen before applying');
+  f.swatch('青','admin').fire('click');
+  // Preview only: rows show the pending style, storage and the live banner stay untouched.
+  assert.equal(r['a.example.com'].chip.style.background,'#1565C0');
+  assert.equal(r['a.example.com'].note.textContent,'プレビュー（未保存）');
+  assert.equal(r['b.example.com'].chip.style.background,'#2E7D32');
+  assert.equal(f.element('.bar').style.backgroundColor,'#C62828');
+  assert.match(f.element('.editor-target').textContent,/2件.*a\.example\.com, c\.example\.com/);
+  assert.equal(f.element('.admin-save').textContent,'選択した2件に適用');
+  assert.deepEqual(f.writes,[]);
+  f.press('.admin-save'); await flush();
+  assert.deepEqual(f.log,[['set',[K('a.example.com'),K('c.example.com')]]]);
+  assert.deepEqual(plain(f.store[K('a.example.com')]),pref('A 本番','#1565C0'));
+  assert.deepEqual(plain(f.store[K('c.example.com')]),pref('C 開発','#1565C0'));
+  assert.deepEqual(plain(f.store[K('b.example.com')]),seeded[K('b.example.com')], 'unselected tenant must not change');
+  assert.equal(f.element('.admin-message').textContent,'2件に適用しました。');
+  assert.equal(f.rows()['a.example.com'].check.checked,false);
+});
+
+test('manager edits one tenant individually and refuses stale values from another tab', async () => {
+  const f=createFixture({seed:{...seeded}});
+  await flush();
+  f.press('.admin');
+  f.rows()['b.example.com'].edit.fire('click');
+  assert.equal(f.element('.editor-target').textContent,'個別編集の対象: b.example.com');
+  assert.equal(f.element('.admin-name').value,'B 検証');
+  assert.ok(f.rows()['a.example.com'].check.disabled, 'bulk selection is locked during an individual edit');
+  f.element('.admin-name').value='B 検証2'; f.element('.admin-name').fire('input');
+  f.swatch('黄黒縞','admin').fire('click');
+  f.press('.admin-save'); await flush();
+  assert.deepEqual(f.log,[['set',[K('b.example.com')]]]);
+  assert.deepEqual(plain(f.store[K('b.example.com')]),pref('B 検証2','stripe'));
+  assert.deepEqual(plain(f.store[K('a.example.com')]),seeded[K('a.example.com')]);
+
+  // Another tab changes C while it is open here: the UI blocks it before any write.
+  f.rows()['c.example.com'].edit.fire('click');
+  f.external(K('c.example.com'),pref('C other tab','#6A1B9A')); await flush();
+  assert.ok(f.element('.admin-save').disabled && f.element('.admin-remove').disabled);
+  assert.match(f.element('.admin-message').textContent,/別の画面で設定が変更されました/);
+  f.press('.admin-save'); f.press('.admin-remove'); await flush();
+  assert.deepEqual(plain(f.store[K('c.example.com')]),pref('C other tab','#6A1B9A'));
+  assert.equal(f.log.length,1);
+});
+
+test('a write racing in just before save is detected from storage, not overwritten', async () => {
+  let race = null;
+  const f=createFixture({seed:{...seeded}, onGet:()=>{ race?.(); race=null; }});
+  await flush();
+  f.press('.admin');
+  f.rows()['a.example.com'].select(); f.rows()['b.example.com'].select();
+  f.swatch('橙','admin').fire('click');
+  // Silent change (no onChanged yet) that only the pre-write storage read can see.
+  race=()=>{ f.store[K('b.example.com')]=pref('B newer','#000000'); };
+  f.press('.admin-save'); await flush();
+  assert.deepEqual(f.writes,[]);
+  assert.deepEqual(plain(f.store[K('a.example.com')]),seeded[K('a.example.com')], 'nothing in the batch is written');
+  assert.match(f.element('.admin-message').textContent,/別の画面で設定が変更されました/);
+
+  // Same guard for the current-tenant settings popover.
+  f.press('.admin-close'); f.press('.manage');
+  race=()=>{ f.store[K('a.example.com')]=pref('A newer','#000000'); };
+  f.press('.save'); await flush();
+  assert.deepEqual(f.writes,[]);
+  assert.deepEqual(plain(f.store[K('a.example.com')]),pref('A newer','#000000'));
+});
+
+test('switching tenants while the manager is open never saves or deletes', async () => {
+  let during = null;
+  const f=createFixture({seed:{...seeded}, onGet:()=>{ during?.(); during=null; }});
+  await flush();
+  f.press('.admin');
+  f.rows()['b.example.com'].select(); f.swatch('紫','admin').fire('click');
+  f.changeDirectory(f.b);
+  assert.ok(f.element('.admin-save').disabled);
+  assert.match(f.element('.admin-message').textContent,/閉じて開き直してください/);
+  f.press('.admin-save'); await flush();
+  f.changeDirectory(f.a);
+  f.press('.admin-save'); await flush();
+  assert.deepEqual(f.writes,[], 'returning to the original tenant does not revive the old panel');
+
+  // Route change (old DOM still shows A) also locks it.
+  f.press('.admin-close'); f.press('.admin');
+  f.rows()['c.example.com'].edit.fire('click');
+  f.changeScope('#@b.example.com/home');
+  f.press('.admin-remove'); await flush();
+  assert.deepEqual(f.writes,[]);
+
+  // Switch happening during the storage read before the write.
+  f.changeDirectory(f.b); f.changeScope(''); f.changeDirectory(f.a); await flush();
+  f.press('.admin-close'); f.press('.admin');
+  f.rows()['a.example.com'].select(); f.swatch('赤','admin').fire('click');
+  during=()=>f.changeDirectory(f.b);
+  f.press('.admin-save'); await flush();
+  assert.deepEqual(f.writes,[]);
+  assert.deepEqual(plain(f.store),seeded);
 });

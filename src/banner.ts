@@ -23,47 +23,57 @@
       color-scheme:light dark; --surface:light-dark(#fff,#292929); --subtle:light-dark(#f5f5f5,#1f1f1f);
       --text:light-dark(#242424,#f0f0f0); --muted:light-dark(#616161,#adadad); --stroke:light-dark(#d1d1d1,#525252);
       --accent:light-dark(#0f6cbd,#62abf5); --brand:#0f6cbd; --brand-hover:#115ea3; --danger:light-dark(#b10e1c,#f1707b);
-      --neutral:light-dark(#4b525c,#3a3f46); --font:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Hiragino Sans",sans-serif; }
+      --ok:light-dark(#0e700e,#54b054); --neutral:light-dark(#4b525c,#3a3f46);
+      --font:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Hiragino Sans",sans-serif;
+      --mono:"Cascadia Mono",ui-monospace,SFMono-Regular,Menlo,monospace; }
     * { box-sizing:border-box; } [hidden] { display:none !important; }
     button,input { font:inherit; } button { cursor:pointer; } button:disabled { cursor:default; }
     .icon { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:1.3; stroke-linecap:round; stroke-linejoin:round; }
 
-    .bar { position:relative; min-height:40px; padding:4px 8px 4px 12px; display:flex; gap:10px; align-items:center;
+    /* Equal flexible side columns keep the domain and alias centered; the middle column shrinks (with ellipsis) before anything overlaps. */
+    .bar { position:relative; min-height:40px; padding:4px 8px; display:grid; column-gap:10px; align-items:center;
+      grid-template-columns:minmax(max-content,1fr) minmax(0,max-content) minmax(max-content,1fr);
       background:var(--neutral); color:#fff; font:13px/1.3 var(--font); box-shadow:inset 0 -1px 0 rgb(0 0 0 / .28); }
     /* Hatch whenever registration is unavailable (unverified or loading), so "unknown" differs from "unregistered" beyond text. */
     .bar:not(.stripe):has(.manage:disabled) { background-image:repeating-linear-gradient(135deg,rgb(255 255 255 / .08) 0 6px,transparent 6px 12px); }
-    .bar.stripe,.swatch.stripe { background:repeating-linear-gradient(135deg,#facc15 0 12px,#111 12px 24px); color:#111; }
+    .bar.stripe,.swatch.stripe,.chip.stripe { background:repeating-linear-gradient(135deg,#facc15 0 12px,#111 12px 24px); color:#111; }
     .bar :focus-visible { outline:2px solid currentColor; outline-offset:2px; }
-    .badge { flex:none; display:inline-flex; align-items:center; min-height:22px; padding:0 9px; border-radius:11px; white-space:nowrap;
+    .start { display:flex; align-items:center; min-width:0; }
+    .badge { display:inline-flex; align-items:center; min-height:22px; padding:0 9px; border-radius:11px; white-space:nowrap;
       font-size:12px; font-weight:600; border:1px solid color-mix(in srgb,currentColor 55%,transparent);
       background:color-mix(in srgb,currentColor 12%,transparent); }
-    .readout { flex:0 1 auto; min-width:0; display:flex; flex-wrap:wrap; column-gap:8px; align-items:baseline; overflow-wrap:anywhere; }
-    .readout code { font:600 14px/1.25 "Cascadia Mono",ui-monospace,SFMono-Regular,Menlo,monospace; }
-    .readout span { font-size:12px; }
-    .alias { flex:0 0 auto; max-width:min(16em,40%); padding:2px 10px; border-radius:4px; font-weight:700; overflow-wrap:break-word;
+    .center { display:flex; align-items:center; justify-content:center; gap:8px; min-width:0; overflow:hidden; }
+    .readout { display:flex; align-items:baseline; gap:8px; min-width:0; }
+    .readout code,.readout span,.alias { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .readout code { flex:0 1 auto; font:600 14px/1.25 var(--mono); }
+    .readout span { flex:0 100 auto; font-size:12px; }
+    .alias { flex:0 .25 auto; min-width:3em; padding:2px 10px; border-radius:4px; font-weight:700;
       background:color-mix(in srgb,currentColor 14%,transparent); box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 40%,transparent); }
-    .control { margin-inline-start:auto; flex:none; position:relative; display:flex; align-items:center; }
-    .manage { display:inline-flex; align-items:center; min-height:28px; padding:0 10px 0 30px; border-radius:4px; color:inherit; font-weight:600;
-      border:1px solid color-mix(in srgb,currentColor 50%,transparent); background:color-mix(in srgb,currentColor 10%,transparent); }
-    .manage:hover:not(:disabled) { background:color-mix(in srgb,currentColor 20%,transparent); }
-    .manage:disabled, .control:has(.manage:disabled) .manage-icon { opacity:.6; }
-    .manage-icon { position:absolute; inset-inline-start:10px; top:50%; translate:0 -50%; pointer-events:none; }
-    .bar.stripe :is(.readout,.badge,.alias,.manage) { background:#facc15; color:#111; border:1px solid #111; box-shadow:none; }
-    .bar.stripe :is(.readout,.alias) { padding:2px 8px; border-radius:4px; }
+    .control { justify-self:end; display:flex; align-items:center; gap:6px; }
+    .slot { position:relative; display:flex; align-items:center; }
+    .manage,.admin { display:inline-flex; align-items:center; gap:6px; min-height:28px; padding:0 10px; border-radius:4px; color:inherit;
+      font-weight:600; white-space:nowrap; border:1px solid color-mix(in srgb,currentColor 50%,transparent);
+      background:color-mix(in srgb,currentColor 10%,transparent); }
+    :is(.manage,.admin):hover:not(:disabled) { background:color-mix(in srgb,currentColor 20%,transparent); }
+    :is(.manage,.admin):disabled { opacity:.6; }
+    .bar.stripe :is(.readout,.alias) { background:#facc15; color:#111; box-shadow:none; border:0; padding:2px 8px; border-radius:4px; }
+    .bar.stripe :is(.badge,.manage,.admin) { background:#facc15; color:#111; border-color:#111; }
     .bar.stripe .lead { display:none; }
 
     .popover { position:absolute; inset-inline-end:0; top:calc(100% + 6px); z-index:1; width:min(360px,calc(100vw - 16px));
       max-height:calc(100dvh - 56px); overflow:auto; padding:16px; display:grid; gap:12px; text-align:start;
       background:var(--surface); color:var(--text); border:1px solid var(--stroke); border-radius:8px;
       box-shadow:0 8px 16px rgb(0 0 0 / .14),0 0 2px rgb(0 0 0 / .12); font:13px/1.4 var(--font); }
+    .admin-panel { width:min(520px,calc(100vw - 16px)); }
     .popover :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
     .head { display:flex; align-items:center; gap:8px; color:var(--accent); }
     .head h2 { margin:0; font-size:15px; font-weight:600; color:var(--text); }
-    .target { margin:0; padding:6px 10px; border-radius:4px; background:var(--subtle); font-size:12px; overflow-wrap:anywhere; }
+    .target,.editor-target { margin:0; padding:6px 10px; border-radius:4px; background:var(--subtle); font-size:12px; overflow-wrap:anywhere; }
+    .note { margin:0; font-size:12px; color:var(--muted); }
     .field { display:grid; gap:6px; } .label { font-size:12px; font-weight:600; color:var(--muted); }
     .name,.hex { height:32px; padding:0 10px; border-radius:4px; color:var(--text); background:var(--surface);
       border:1px solid var(--stroke); border-bottom-color:var(--muted); }
-    .name { display:block; width:100%; } .hex { width:8.5em; font-family:"Cascadia Mono",ui-monospace,Menlo,monospace; }
+    .name { display:block; width:100%; } .hex { width:8.5em; font-family:var(--mono); }
     .name:focus,.hex:focus { border-bottom:2px solid var(--accent); }
     .presets,.custom,.actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
     .swatch { width:28px; height:28px; padding:0; border-radius:4px; border:1px solid rgb(0 0 0 / .25); }
@@ -72,44 +82,84 @@
     input[type=color] { width:32px; height:32px; padding:2px; border:1px solid var(--stroke); border-radius:4px; background:var(--surface); }
     .error { margin:0; padding:8px 10px; border-radius:4px; font-weight:600; border-inline-start:3px solid var(--danger);
       background:color-mix(in srgb,var(--danger) 10%,var(--surface)); }
-    .actions { padding-top:4px; } .actions .close { margin-inline-start:auto; }
-    .actions button { min-height:32px; padding:0 14px; border-radius:4px; font-weight:600;
+    .error.ok { border-inline-start-color:var(--ok); background:color-mix(in srgb,var(--ok) 10%,var(--surface)); }
+    .actions { padding-top:4px; } .push { margin-inline-start:auto; }
+    .actions button,.row-edit { min-height:32px; padding:0 14px; border-radius:4px; font-weight:600;
       color:var(--text); background:var(--surface); border:1px solid var(--stroke); }
-    .actions button:hover:not(:disabled) { background:var(--subtle); }
-    .actions .save { color:#fff; background:var(--brand); border-color:transparent; }
-    .actions .save:hover:not(:disabled) { background:var(--brand-hover); }
-    .actions .remove { color:var(--danger); }
-    .actions button:disabled { opacity:.45; }
+    :is(.actions button,.row-edit):hover:not(:disabled) { background:var(--subtle); }
+    .actions .primary { color:#fff; background:var(--brand); border-color:transparent; }
+    .actions .primary:hover:not(:disabled) { background:var(--brand-hover); }
+    .actions .danger { color:var(--danger); }
+    :is(.actions button,.row-edit):disabled { opacity:.45; }
+
+    .tenant-list { list-style:none; margin:0; padding:4px; display:grid; gap:2px; max-height:min(40dvh,280px); overflow:auto;
+      border:1px solid var(--stroke); border-radius:6px; }
+    .tenant-row { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:4px; }
+    .tenant-row:hover { background:var(--subtle); }
+    .row-main { flex:1; min-width:0; display:flex; align-items:center; gap:10px; cursor:pointer; }
+    .row-main input { flex:none; width:16px; height:16px; margin:0; accent-color:var(--brand); }
+    .chip { flex:none; width:24px; height:24px; border-radius:4px; border:1px solid rgb(0 0 0 / .25); background:var(--neutral); }
+    .row-text { min-width:0; display:grid; }
+    .row-domain { font:600 13px/1.3 var(--mono); overflow-wrap:anywhere; }
+    .row-name { font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
+    .row-note { font-size:11px; font-weight:600; color:var(--accent); } .row-note.warn { color:var(--danger); }
+    .row-edit { flex:none; min-height:28px; padding:0 10px; }
+    .editor { display:grid; gap:10px; padding:12px; border-radius:6px; border:1px solid var(--stroke); }
+    .editor-target { background:transparent; padding:0; font-weight:600; font-size:13px; }
+
     @media (max-width:480px) {
-      .bar { display:grid; grid-template-columns:max-content minmax(0,1fr) max-content; gap:4px 6px; padding-inline:8px 6px; }
-      .lead { display:none; } .badge { grid-area:1 / 1; padding:0 7px; }
-      .readout { grid-area:1 / 2; display:block; }
-      .readout :is(code,span),.alias { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      .bar { column-gap:6px; padding-inline:6px; }
+      .lead,.readout span { display:none; }
       .readout code { font-size:13px; }
-      .alias { grid-area:2 / 2 / 3 / 4; justify-self:start; max-width:100%; }
-      .control { grid-area:1 / 3; justify-self:end; }
-      .manage { padding-inline:28px 8px; } .manage-icon { inset-inline-start:8px; }
+      .control,.slot { position:static; }
+      .popover { inset-inline-end:6px; }
+      :is(.manage,.admin) { padding-inline:8px; gap:4px; } .admin .icon { display:none; }
     }
   `);
   shadow.adoptedStyleSheets = [sheet];
-  // Decorative outline icons are inline SVG (aria-hidden) so the page needs no external assets.
+  // Decorative outline icons are hand-drawn inline SVG (aria-hidden) so the page needs no external assets.
+  const icon = (body: string, cls = '') =>
+    `<svg class="icon ${cls}" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${body}</svg>`;
+  const presetFields = (prefix: string) => `
+        <div class="field"><span class="label">色・柄</span><div class="presets ${prefix}presets" role="group" aria-label="色・柄プリセット"></div></div>
+        <div class="custom"><label>任意色 <input type="color" class="${prefix}color"></label><label>カラーコード <input class="hex ${prefix}hex" maxlength="7" placeholder="#RRGGBB" spellcheck="false"></label></div>`;
   shadow.innerHTML = `<div class="bar" role="region" aria-label="現在のAzureディレクトリ">
-    <span class="badge"></span>
-    <svg class="icon lead" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 13.5h11M3.5 13.5V3.5l5-1.5v11.5M8.5 5.5l4 1v7M5.5 5.5h1M5.5 8h1M5.5 10.5h1M10.5 8.5h.5M10.5 11h.5"/></svg>
-    <span class="readout"><code></code><span></span></span><span class="alias"></span>
+    <div class="start"><span class="badge" hidden></span></div>
+    <div class="center">
+      ${icon('<path d="M2.5 13.5h11M3.5 13.5V3.5l5-1.5v11.5M8.5 5.5l4 1v7M5.5 5.5h1M5.5 8h1M5.5 10.5h1M10.5 8.5h.5M10.5 11h.5"/>','lead')}
+      <span class="readout"><code></code><span></span></span><span class="alias"></span>
+    </div>
     <div class="control">
-      <svg class="icon manage-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 4.5h7M12.5 4.5h1M2.5 11.5h1M6.5 11.5h7"/><circle cx="11" cy="4.5" r="1.5"/><circle cx="5" cy="11.5" r="1.5"/></svg>
-      <button class="manage" type="button" aria-expanded="false" aria-controls="azure-tenant-settings">管理</button>
-      <section class="popover" id="azure-tenant-settings" role="region" aria-label="テナント設定" hidden>
-        <div class="head"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 2a6 6 0 1 0 0 12c.9 0 1.2-.6 1-1.3-.3-.8.2-1.7 1.1-1.7H12a2 2 0 0 0 2-2A6 6 0 0 0 8 2z"/><circle cx="5" cy="7" r=".8"/><circle cx="7.5" cy="4.8" r=".8"/><circle cx="10.5" cy="5.6" r=".8"/></svg>
-          <h2>テナントの表示設定</h2></div>
-        <p class="target"></p>
-        <label class="field"><span class="label">表示名（任意）</span><input class="name" maxlength="64" placeholder="例: 本番 PROD"></label>
-        <div class="field"><span class="label">色・柄</span><div class="presets" role="group" aria-label="色・柄プリセット"></div></div>
-        <div class="custom"><label>任意色 <input type="color"></label><label>カラーコード <input class="hex" maxlength="7" placeholder="#RRGGBB" spellcheck="false"></label></div>
-        <p class="error" role="status" hidden></p>
-        <div class="actions"><button class="save" type="button">保存</button><button class="remove" type="button">削除</button><button class="close" type="button">閉じる</button></div>
-      </section>
+      <div class="slot">
+        <button class="manage" type="button" aria-expanded="false" aria-controls="azure-tenant-settings">${icon('<path d="M8 3.5v9M3.5 8h9"/>','icon-plus')}${icon('<path d="M2.5 4.5h7M12.5 4.5h1M2.5 11.5h1M6.5 11.5h7"/><circle cx="11" cy="4.5" r="1.5"/><circle cx="5" cy="11.5" r="1.5"/>','icon-settings')}<span class="manage-label">登録</span></button>
+        <section class="popover" id="azure-tenant-settings" role="region" aria-label="現在のテナントの設定" hidden>
+          <div class="head">${icon('<path d="M8 2a6 6 0 1 0 0 12c.9 0 1.2-.6 1-1.3-.3-.8.2-1.7 1.1-1.7H12a2 2 0 0 0 2-2A6 6 0 0 0 8 2z"/><circle cx="5" cy="7" r=".8"/><circle cx="7.5" cy="4.8" r=".8"/><circle cx="10.5" cy="5.6" r=".8"/>')}
+            <h2>現在のテナントの表示設定</h2></div>
+          <p class="target"></p>
+          <label class="field"><span class="label">表示名（任意）</span><input class="name" maxlength="64" placeholder="例: 本番 PROD"></label>
+          ${presetFields('')}
+          <p class="error" role="status" hidden></p>
+          <div class="actions"><button class="save primary" type="button">保存</button><button class="remove danger" type="button">削除</button><button class="close push" type="button">閉じる</button></div>
+        </section>
+      </div>
+      <div class="slot">
+        <button class="admin" type="button" aria-expanded="false" aria-controls="azure-tenant-admin">${icon('<path d="M6 4.5h7.5M6 8h7.5M6 11.5h7.5"/><circle cx="3" cy="4.5" r=".7"/><circle cx="3" cy="8" r=".7"/><circle cx="3" cy="11.5" r=".7"/>')}管理</button>
+        <section class="popover admin-panel" id="azure-tenant-admin" role="region" aria-label="登録済みテナントの管理" hidden>
+          <div class="head">${icon('<path d="M6 4.5h7.5M6 8h7.5M6 11.5h7.5"/><circle cx="3" cy="4.5" r=".7"/><circle cx="3" cy="8" r=".7"/><circle cx="3" cy="11.5" r=".7"/>')}
+            <h2>登録済みテナントの管理</h2></div>
+          <p class="note">このChromeプロファイルに保存済みのテナントだけを表示します。チェックしたテナントへ色・柄を一括適用するか、「編集」で個別に変更します。</p>
+          <ul class="tenant-list" aria-label="登録済みテナント"></ul>
+          <p class="note empty" hidden>登録済みのテナントはありません。</p>
+          <div class="editor">
+            <p class="editor-target"></p>
+            <label class="field admin-name-field"><span class="label">表示名（任意）</span><input class="name admin-name" maxlength="64"></label>
+            ${presetFields('admin-')}
+            <p class="error admin-message" role="status" hidden></p>
+            <div class="actions"><button class="admin-save primary" type="button">適用</button><button class="admin-remove danger" type="button">削除</button><button class="admin-cancel" type="button">個別編集をやめる</button></div>
+          </div>
+          <div class="actions"><button class="admin-close push" type="button">閉じる</button></div>
+        </section>
+      </div>
     </div>
   </div>`;
 
@@ -121,50 +171,161 @@
   const bar = find('.bar'), manage = find<HTMLButtonElement>('.manage'), panel = find('.popover');
   const inputName = find<HTMLInputElement>('.name'), picker = find<HTMLInputElement>('input[type=color]'), hex = find<HTMLInputElement>('.hex');
   const save = find<HTMLButtonElement>('.save'), remove = find<HTMLButtonElement>('.remove'), error = find('.error');
-  type Edit = {context:VerifiedContext; style:string; stale:boolean; busy:boolean};
+  const badge = find('.badge'), manageLabel = find('.manage-label'), plusIcon = find('.icon-plus'), settingsIcon = find('.icon-settings');
+  const adminButton = find<HTMLButtonElement>('.admin'), adminPanel = find('.admin-panel'), list = find('.tenant-list');
+  const editorTarget = find('.editor-target'), adminNameField = find('.admin-name-field'), adminName = find<HTMLInputElement>('.admin-name');
+  const adminSave = find<HTMLButtonElement>('.admin-save'), adminRemove = find<HTMLButtonElement>('.admin-remove');
+  const adminCancel = find<HTMLButtonElement>('.admin-cancel'), adminMessage = find('.admin-message');
+  const STALE = 'ディレクトリが変わったか確認できなくなりました。閉じて開き直してください。';
+  const CONFLICT = '別の画面で設定が変更されました。古い値で上書きしないよう、閉じて開き直してください。';
+
+  // base: fingerprint (tenant.sig) of the stored value when the panel opened; writes require storage to still match it.
+  type Edit = {context:VerifiedContext; base:string; style:string; stale:boolean; busy:boolean; note:string};
+  type Admin = {context:VerifiedContext; base:Map<string,string>; selected:Set<string>; target:string | null;
+    style:string; picked:boolean; stale:boolean; busy:boolean; note:string; done:string};
+  type Row = {check:HTMLInputElement; chip:HTMLElement; name:HTMLElement; note:HTMLElement; edit:HTMLButtonElement};
   const prefs = new Map<string,TenantPreference>();
+  const rows = new Map<string,Row>();
   let current: TenantContext | null = null;
   let edit: Edit | null = null;
+  let admin: Admin | null = null;
   let routeHold: VerifiedContext | null = null;
   let storageReady = false, storageFailed = false, queued = false, observedURL = new URL(location.href);
 
-  const swatches = tenant.presets.map(([label, style]) => {
-    const el = document.createElement('button');
-    el.type = 'button'; el.className = 'swatch'; el.title = label;
-    el.setAttribute('aria-label', label); el.dataset.style = style;
-    if (style === 'stripe') el.classList.add('stripe'); else el.style.background = style;
-    el.addEventListener('click', () => {
-      if (!edit || edit.stale) return;
-      edit.style = style;
-      if (style !== 'stripe') { hex.value = style; picker.value = style; }
-      updatePanel();
+  function stylePicker(box: HTMLElement, color: HTMLInputElement, code: HTMLInputElement, pick: (style: string) => void) {
+    const swatches = tenant.presets.map(([label, style]) => {
+      const el = document.createElement('button');
+      el.type = 'button'; el.className = 'swatch'; el.title = label;
+      el.setAttribute('aria-label', label); el.dataset.style = style;
+      if (style === 'stripe') el.classList.add('stripe'); else el.style.background = style;
+      el.addEventListener('click', () => {
+        if (style !== 'stripe') { code.value = style; color.value = style; }
+        pick(style);
+      });
+      box.append(el);
+      return el;
     });
-    find('.presets').append(el);
-    return el;
+    color.addEventListener('input', () => { code.value = color.value.toUpperCase(); pick(code.value); });
+    code.addEventListener('input', () => {
+      const style = code.value.trim().toUpperCase();
+      if (tenant.hex.test(style)) color.value = style;
+      pick(style);
+    });
+    return {
+      show(style: string) { code.value = style === 'stripe' ? '#1565C0' : style; color.value = code.value; },
+      state(style: string | null, disabled: boolean) {
+        color.disabled = code.disabled = disabled;
+        for (const el of swatches) { el.disabled = disabled; el.setAttribute('aria-pressed', String(el.dataset.style === style)); }
+      }
+    };
+  }
+  const style = stylePicker(find('.presets'), picker, hex, value => {
+    if (!edit || edit.stale || edit.busy) return;
+    edit.style = value; updatePanel();
   });
+  const adminStyle = stylePicker(find('.admin-presets'), find<HTMLInputElement>('.admin-color'), find<HTMLInputElement>('.admin-hex'), value => {
+    if (!admin || admin.stale || admin.busy) return;
+    admin.style = value; admin.picked = true; admin.done = ''; updateAdmin();
+  });
+  const validStyle = (value: string) => value === 'stripe' || tenant.hex.test(value);
 
   function setting(value: TenantContext) { return value.domain === null ? undefined : prefs.get(value.domain); }
-  function invalidate() { if (edit) edit.stale = true; }
-  function updatePanel(message = '') {
+  function invalidate() { if (edit) edit.stale = true; if (admin) admin.stale = true; }
+  function updatePanel() {
     if (!edit) return;
-    const valid = edit.style === 'stripe' || tenant.hex.test(edit.style);
-    const disabled = edit.stale || edit.busy;
-    inputName.disabled = picker.disabled = hex.disabled = disabled;
+    const valid = validStyle(edit.style);
+    const changed = !edit.busy && tenant.sig(prefs.get(edit.context.domain)) !== edit.base;
+    const disabled = edit.stale || edit.busy || changed;
+    inputName.disabled = disabled;
+    style.state(edit.style, disabled);
     save.disabled = disabled || !valid || !storageReady;
     remove.disabled = disabled || !storageReady;
-    remove.hidden = !prefs.has(edit.context.domain);
-    for (const el of swatches) {
-      el.disabled = disabled;
-      el.setAttribute('aria-pressed', String(el.dataset.style === edit.style));
-    }
-    error.textContent = edit.stale ? 'ディレクトリが変わったか確認できなくなりました。閉じて開き直してください。' :
-      message || (valid ? '' : '#RRGGBB 形式で入力してください。');
+    remove.hidden = !edit.base;
+    error.textContent = edit.note || (edit.stale ? STALE : changed ? CONFLICT : valid ? '' : '#RRGGBB 形式で入力してください。');
     error.hidden = !error.textContent;
   }
   function close(restoreFocus = true) {
+    if (!edit) return;
     edit = null; panel.hidden = true; manage.setAttribute('aria-expanded', 'false');
     if (restoreFocus && !manage.disabled && host.isConnected) manage.focus();
   }
+  function closeAdmin(restoreFocus = true) {
+    if (!admin) return;
+    admin = null; rows.clear(); list.replaceChildren();
+    adminPanel.hidden = true; adminButton.setAttribute('aria-expanded', 'false');
+    if (restoreFocus && !adminButton.disabled && host.isConnected) adminButton.focus();
+  }
+
+  function paint(chip: HTMLElement, value: string | undefined) {
+    chip.classList.toggle('stripe', value === 'stripe');
+    chip.style.background = value && value !== 'stripe' ? value : '';
+  }
+  const make = (tag: string, className: string) => { const el = document.createElement(tag); el.className = className; return el; };
+  function buildRows() {
+    if (!admin) return;
+    rows.clear();
+    const items = [...admin.base.keys()].sort().map(domain => {
+      const li = make('li', 'tenant-row'), main = make('label', 'row-main');
+      const check = make('input', 'row-check') as HTMLInputElement, chip = make('span', 'chip'), text = make('span', 'row-text');
+      const code = make('code', 'row-domain'), name = make('span', 'row-name'), note = make('span', 'row-note');
+      const editButton = make('button', 'row-edit') as HTMLButtonElement;
+      check.type = 'checkbox'; check.setAttribute('aria-label', domain + ' を一括適用の対象にする');
+      chip.setAttribute('aria-hidden', 'true'); code.textContent = domain;
+      editButton.type = 'button'; editButton.textContent = '編集'; editButton.setAttribute('aria-label', domain + ' を個別に編集');
+      check.addEventListener('change', () => {
+        if (!admin || admin.stale || admin.busy || admin.target) return;
+        if (check.checked) admin.selected.add(domain); else admin.selected.delete(domain);
+        admin.done = ''; updateAdmin();
+      });
+      editButton.addEventListener('click', () => startEdit(domain));
+      text.append(code, name, note); main.append(check, chip, text); li.append(main, editButton);
+      rows.set(domain, {check, chip, name, note, edit:editButton});
+      return li;
+    });
+    list.replaceChildren(...items);
+    find('.empty').hidden = items.length > 0;
+  }
+  function updateAdmin() {
+    const a = admin;
+    if (!a) return;
+    const changed = (domain: string) => !a.busy && tenant.sig(prefs.get(domain)) !== a.base.get(domain);
+    const targets = a.target ? [a.target] : [...a.selected].sort();
+    const conflict = targets.some(changed);
+    const lock = a.stale || a.busy;
+    const valid = validStyle(a.style);
+    for (const [domain, row] of rows) {
+      const saved = prefs.get(domain), moved = changed(domain);
+      const preview = !moved && (a.target === domain || (!a.target && a.picked && a.selected.has(domain)));
+      paint(row.chip, preview && valid ? a.style : saved?.style);
+      row.name.textContent = (a.target === domain ? adminName.value.trim() : saved?.name) || '表示名なし';
+      row.note.textContent = moved ? '別の画面で変更されました' : preview ? 'プレビュー（未保存）' :
+        domain === current?.domain ? '現在のテナント' : '';
+      row.note.classList.toggle('warn', moved);
+      row.note.hidden = !row.note.textContent;
+      row.check.checked = a.selected.has(domain);
+      row.check.disabled = row.edit.disabled = lock || !!a.target || moved;
+    }
+    editorTarget.textContent = a.target ? '個別編集の対象: ' + a.target :
+      targets.length ? `一括適用の対象（${targets.length}件）: ${targets.join(', ')}` : '一括適用: 対象のテナントにチェックを入れてください';
+    adminNameField.hidden = adminRemove.hidden = adminCancel.hidden = !a.target;
+    adminSave.textContent = a.target ? '保存' : `選択した${targets.length}件に適用`;
+    const off = lock || !targets.length;
+    adminName.disabled = off;
+    adminStyle.state(a.target || a.picked ? a.style : null, off);
+    adminSave.disabled = off || conflict || !valid || (!a.target && !a.picked) || !storageReady;
+    adminRemove.disabled = off || conflict || !storageReady;
+    adminMessage.textContent = a.note || (a.stale ? STALE : conflict ? CONFLICT : !valid ? '#RRGGBB 形式で入力してください。' : a.done);
+    adminMessage.classList.toggle('ok', !a.note && !a.stale && !conflict && valid && !!a.done);
+    adminMessage.hidden = !adminMessage.textContent;
+  }
+  function startEdit(domain: string) {
+    const a = admin, saved = prefs.get(domain);
+    if (!a || a.stale || a.busy || a.target || !saved || tenant.sig(saved) !== a.base.get(domain)) return;
+    a.target = domain; a.style = saved.style; a.done = '';
+    adminName.value = saved.name; adminStyle.show(saved.style);
+    updateAdmin(); adminName.focus();
+  }
+
   function render() {
     if (!current) {
       if (host.isConnected) host.remove();
@@ -176,21 +337,24 @@
     bar.classList.toggle('stripe', pref?.style === 'stripe');
     bar.style.backgroundColor = pref && pref.style !== 'stripe' ? pref.style : '';
     bar.style.color = pref && pref.style !== 'stripe' ? tenant.foreground(pref.style) : '';
-    find('.badge').textContent = !current.domain ? '？ 未確認' :
-      !storageReady ? (storageFailed ? '？ 設定を取得できません' : '… 確認中') :
-      pref ? '◆ 登録済' : '○ 未登録';
+    // Registered/unregistered are told apart by the alias and the 設定/＋登録 button; only uncertainty gets a badge.
+    badge.textContent = !current.domain ? '？ 未確認' :
+      !storageReady ? (storageFailed ? '？ 設定を取得できません' : '… 確認中') : '';
+    badge.hidden = !badge.textContent;
     const domain = find('.readout code'), directory = find('.readout span'), alias = find('.alias');
     domain.title = domain.textContent = current.domain || 'ドメイン未確認';
     directory.title = directory.textContent = current.name || 'ディレクトリ名未確認';
     alias.title = alias.textContent = pref?.name || '';
     alias.hidden = !pref?.name;
-    manage.textContent = pref ? '管理' : '登録';
-    manage.disabled = !current.domain || !storageReady;
+    manageLabel.textContent = pref ? '設定' : '登録';
+    // SVG elements have no .hidden property; toggle the attribute.
+    plusIcon.toggleAttribute('hidden', !!pref); settingsIcon.toggleAttribute('hidden', !pref);
+    manage.disabled = adminButton.disabled = !current.domain || !storageReady;
     manage.title = !current.domain ? 'ディレクトリドメインを確認できないため登録できません' :
       storageFailed ? '設定を読み込めませんでした' : '';
     if (host.parentElement !== document.documentElement) document.documentElement.append(host);
     if (!document.adoptedStyleSheets.includes(layout)) document.adoptedStyleSheets.push(layout);
-    updatePanel();
+    updatePanel(); updateAdmin();
   }
   function read() {
     const next = tenant.read();
@@ -202,7 +366,8 @@
   }
   function sync() {
     const next = read();
-    if (edit && !tenant.same(edit.context,next)) invalidate();
+    if (edit && !tenant.same(edit.context,next)) edit.stale = true;
+    if (admin && !tenant.same(admin.context,next)) admin.stale = true;
     current = next;
     render();
   }
@@ -223,57 +388,119 @@
 
   manage.addEventListener('click', () => {
     if (edit) { close(); return; }
+    closeAdmin(false);
     sync(); if (!current || current.domain === null || !storageReady) return;
     const pref = setting(current);
-    edit = {context:current, style:pref?.style || '#1565C0', stale:false, busy:false};
+    edit = {context:current, base:tenant.sig(pref), style:pref?.style || '#1565C0', stale:false, busy:false, note:''};
     find('.target').textContent = '対象ドメイン: ' + current.domain;
     inputName.value = pref?.name || '';
-    hex.value = edit.style === 'stripe' ? '#1565C0' : edit.style;
-    picker.value = hex.value;
+    style.show(edit.style);
     panel.hidden = false; manage.setAttribute('aria-expanded','true');
     updatePanel(); inputName.focus();
   });
   find('.close').addEventListener('click', () => close());
+  adminButton.addEventListener('click', () => {
+    if (admin) { closeAdmin(); return; }
+    close(false);
+    sync(); if (!current || current.domain === null || !storageReady) return;
+    admin = {context:current, base:new Map([...prefs].map(([domain, pref]) => [domain, tenant.sig(pref)])),
+      selected:new Set(), target:null, style:'#1565C0', picked:false, stale:false, busy:false, note:'', done:''};
+    adminStyle.show(admin.style); buildRows();
+    adminPanel.hidden = false; adminButton.setAttribute('aria-expanded','true');
+    updateAdmin();
+  });
+  find('.admin-close').addEventListener('click', () => closeAdmin());
+  adminCancel.addEventListener('click', () => {
+    if (!admin || admin.busy) return;
+    admin.target = null; admin.picked = false; admin.done = ''; updateAdmin();
+  });
+  adminName.addEventListener('input', () => updateAdmin());
   shadow.addEventListener('keydown', event => {
-    if ((event as KeyboardEvent).key === 'Escape' && edit) { event.stopPropagation(); close(); }
+    if ((event as KeyboardEvent).key !== 'Escape' || !(edit || admin)) return;
+    event.stopPropagation(); close(); closeAdmin();
   });
   document.addEventListener('pointerdown', event => {
-    if (edit && !event.composedPath().includes(host)) close(false);
+    if (!event.composedPath().includes(host)) { close(false); closeAdmin(false); }
   }, true);
-  picker.addEventListener('input', () => { if (edit && !edit.stale) { edit.style = picker.value.toUpperCase(); hex.value = edit.style; updatePanel(); } });
-  hex.addEventListener('input', () => {
-    if (!edit || edit.stale) return;
-    edit.style = hex.value.trim().toUpperCase();
-    if (tenant.hex.test(edit.style)) picker.value = edit.style;
-    updatePanel();
-  });
+
+  // Single write path. Re-reads the exact keys, re-checks the tenant after the await, and refuses if any key no
+  // longer matches what the user saw, so neither a tenant switch nor another tab's edit can be overwritten.
+  // shortcut: chrome.storage has no compare-and-set; a write landing between get and set/remove can still be lost.
+  async function commit(base: ReadonlyMap<string,string>, next: ReadonlyMap<string,TenantPreference | null>, live: () => boolean) {
+    const key = (domain: string) => tenant.key + domain;
+    try {
+      const stored = await chrome.storage.local.get([...next.keys()].map(key));
+      if (!live()) return 'stale';
+      if ([...next.keys()].some(domain => tenant.sig(stored[key(domain)]) !== (base.get(domain) ?? '-'))) return 'conflict';
+      const removed = [...next].filter(([, value]) => !value).map(([domain]) => key(domain));
+      const written = Object.fromEntries([...next].filter(([, value]) => value).map(([domain, value]) => [key(domain), value]));
+      // A domain-specific key also prevents concurrent writes to other tenant entries from being lost.
+      if (removed.length) await chrome.storage.local.remove(removed);
+      if (Object.keys(written).length) await chrome.storage.local.set(written);
+      for (const [domain, value] of next) if (value) prefs.set(domain, value); else prefs.delete(domain);
+      return 'ok';
+    } catch { return 'error'; }
+  }
 
   async function change(deleteEntry: boolean) {
     if (!edit || edit.busy || !storageReady) return;
     transition();
     const session = edit;
     if (session.stale || !tenant.same(session.context,read())) {
-      invalidate(); updatePanel(); return;
+      session.stale = true; updatePanel(); return;
     }
-    const value = {name:inputName.value.trim(), style:session.style};
-    const domain = session.context.domain, key = tenant.key + domain;
-    session.busy = true; updatePanel();
-    try {
-      // A domain-specific key also prevents concurrent writes to other tenant entries from being lost.
-      if (deleteEntry) { await chrome.storage.local.remove(key); prefs.delete(domain); }
-      else {
-        if (!tenant.valid(value)) { session.busy = false; updatePanel(); return; }
-        await chrome.storage.local.set({[key]:value}); prefs.set(domain,value);
-      }
-      if (edit === session) close();
-      sync();
-    } catch {
-      session.busy = false;
-      if (edit === session) updatePanel('設定を変更できませんでした。');
-    }
+    const input = {name:inputName.value.trim(), style:session.style};
+    const value = deleteEntry ? null : tenant.valid(input) ? input : undefined;
+    if (value === undefined) return;
+    const domain = session.context.domain;
+    session.busy = true; session.note = ''; updatePanel();
+    const result = await commit(new Map([[domain, session.base]]), new Map([[domain, value]]),
+      () => edit === session && !session.stale && tenant.same(session.context, read()));
+    session.busy = false;
+    if (result === 'ok') { if (edit === session) close(); sync(); return; }
+    session.stale = true;
+    session.note = result === 'conflict' ? CONFLICT : result === 'error' ? '設定を変更できませんでした。' : '';
+    if (edit === session) updatePanel();
   }
   save.addEventListener('click', () => void change(false));
   remove.addEventListener('click', () => void change(true));
+
+  async function apply(deleteEntry: boolean) {
+    const a = admin;
+    if (!a || a.busy || !storageReady) return;
+    transition();
+    if (a.stale || !tenant.same(a.context, read())) { a.stale = true; updateAdmin(); return; }
+    const domains = a.target ? [a.target] : [...a.selected];
+    if (!domains.length || (!a.target && (deleteEntry || !a.picked))) return;
+    const next = new Map<string,TenantPreference | null>();
+    for (const domain of domains) {
+      const saved = prefs.get(domain);
+      if (!saved || tenant.sig(saved) !== a.base.get(domain)) { updateAdmin(); return; }
+      // Bulk changes only the color/pattern; each tenant keeps its own saved name.
+      const input = {name:a.target ? adminName.value.trim() : saved.name, style:a.style};
+      const value = deleteEntry ? null : tenant.valid(input) ? input : undefined;
+      if (value === undefined) return;
+      next.set(domain, value);
+    }
+    a.busy = true; a.note = a.done = ''; updateAdmin();
+    const result = await commit(a.base, next, () => admin === a && !a.stale && tenant.same(a.context, read()));
+    a.busy = false;
+    if (result === 'ok') {
+      for (const [domain, value] of next) {
+        if (value) a.base.set(domain, tenant.sig(value)); else { a.base.delete(domain); a.selected.delete(domain); }
+      }
+      a.done = deleteEntry ? domains[0] + ' を削除しました。' : a.target ? domains[0] + ' を保存しました。' : `${domains.length}件に適用しました。`;
+      if (!a.target) a.selected.clear();
+      a.target = null; a.picked = false;
+      if (deleteEntry) buildRows();
+      sync(); return;
+    }
+    a.stale = true;
+    a.note = result === 'conflict' ? CONFLICT : result === 'error' ? '設定を変更できませんでした。' : '';
+    if (admin === a) updateAdmin();
+  }
+  adminSave.addEventListener('click', () => void apply(false));
+  adminRemove.addEventListener('click', () => void apply(true));
 
   function put(key: string, value: unknown) {
     if (!key.startsWith(tenant.key)) return;

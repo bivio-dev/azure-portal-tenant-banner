@@ -6,7 +6,7 @@ A Chrome extension that adds a banner above the Azure Portal header so you can t
 
 ## Status
 
-The domain-first design is implemented locally. Yellow-and-black stripes are one of the presets, and settings open directly below the Register or Manage button. Account detection, directory switching, and header placement still need validation in the live Azure Portal.
+The domain-first design is implemented locally. Yellow-and-black stripes are one of the presets, and settings open below the Register or Settings button, and Manage lists every saved directory. Account detection, directory switching, and header placement still need validation in the live Azure Portal.
 
 ## Development
 
@@ -37,7 +37,8 @@ Open `design/index.html` in Chrome. No server or Azure sign-in is required.
 - Show the directory name and domain above the standard Portal header. If configured, also show the custom label. Open settings from the right end of the banner.
 - Use gray for unregistered directories. If the domain is unverified, show a gray unverified state without reusing any previous color, and disable registration. Hide the banner when no account area is detected.
 - Configure a custom label, a color preset, a color picker, a hex value, or yellow-and-black stripes. Deleting an entry returns the banner to gray.
-- Before saving or deleting, recheck the directory domain. If it no longer matches the one observed when settings opened, block the change and prompt the user to reopen settings.
+- Use **Manage** to edit a saved directory by domain or apply a color or pattern to several selected directories. A preview does not change saved labels or colors.
+- If the directory changes while a panel is open, close and reopen it before saving or deleting. The extension also checks whether the selected entries still match their saved values before writing.
 - Preferences stay in the Chrome profile. The extension does not sync or transmit them, read authentication tokens or cookies, or call Azure APIs. It does not restrict operations or distinguish subscriptions within a directory.
 
 Live testing should first establish that the account area identifies the current domain reliably both during ordinary use and immediately after switching directories.

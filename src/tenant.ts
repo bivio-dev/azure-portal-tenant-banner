@@ -48,6 +48,10 @@ const AzureTenantBanner = (() => {
     return typeof value.name === 'string' && value.name.length <= 64 &&
       (value.style === 'stripe' || (typeof value.style === 'string' && hex.test(value.style)));
   }
+  // Comparable fingerprint of a stored value; '' means absent or unusable.
+  function sig(value: unknown): string {
+    return valid(value) ? JSON.stringify([value.name, value.style]) : '';
+  }
   function same(a: TenantContext | null, b: TenantContext | null): boolean {
     return !!a?.domain && a.domain === b?.domain && a.account === b.account;
   }
@@ -57,5 +61,5 @@ const AzureTenantBanner = (() => {
       .reduce((total,v,i)=>total+v*[.2126,.7152,.0722][i],0);
     return l > .179 ? '#000' : '#fff';
   }
-  return {key, hex, presets, domain, accountSelector, read, valid, same, foreground};
+  return {key, hex, presets, domain, accountSelector, read, valid, sig, same, foreground};
 })();

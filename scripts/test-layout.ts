@@ -25,9 +25,15 @@ HTMLElement.prototype.attachShadow = function(init) {
   return root;
 };
 {
-  const chrome = {storage:{onChanged:{addListener(){}},local:{get:async()=>({
-    'azureTenantBanner:example.test':{name:'Staging',style:'stripe'}
-  })}}};
+  const saved = {
+    'azureTenantBanner:example.test':{name:'Staging',style:'stripe'},
+    'azureTenantBanner:other.test':{name:'Other',style:'#2E7D32'}
+  };
+  window.fixtureWrites = [];
+  const chrome = {storage:{onChanged:{addListener(){}},local:{
+    get:async keys => keys == null ? {...saved} : Object.fromEntries([keys].flat().filter(k => k in saved).map(k => [k, saved[k]])),
+    set:async values => { window.fixtureWrites.push(Object.keys(values)); Object.assign(saved, values); }
+  }}};
   const location = {origin:'https://portal.azure.com', href:'https://portal.azure.com/'};
   ${sources.join('\n')}
 }
@@ -61,10 +67,25 @@ frame.onload = async () => {
     header.style.position = 'fixed'; await tick(); geometry('fixed');
     main.scrollTop = 240; await tick();
     check(main.scrollTop > 0, 'Portal scroller did not scroll'); geometry('scroll');
+    const root = frame.contentWindow.fixtureBannerRoot, win = frame.contentWindow, rect = el => el.getBoundingClientRect();
+    const bar = root.querySelector('.bar'), start = root.querySelector('.start'), center = root.querySelector('.center');
+    const control = root.querySelector('.control'), readout = root.querySelector('.readout'), alias = root.querySelector('.alias');
+    check(root.querySelector('.badge').hidden, 'a registered tenant must not show a permanent badge');
+    check(win.getComputedStyle(root.querySelector('.icon-plus')).display === 'none' &&
+      win.getComputedStyle(root.querySelector('.icon-settings')).display !== 'none', 'a registered tenant shows only the settings icon');
+    const offset = (rect(readout).left + rect(alias).right) / 2 - (rect(bar).left + rect(bar).width / 2);
+    check(Math.abs(offset) < 2, 'domain and alias must be centered in the banner (offset=' + offset + ')');
+    for (const el of [readout, alias]) {
+      const style = win.getComputedStyle(el);
+      check(style.borderTopStyle === 'none' && style.boxShadow === 'none' && style.backgroundColor === 'rgb(250, 204, 21)',
+        'striped banner text needs the yellow background without a border');
+    }
     frame.style.width = '330px'; frame.style.height = '430px';
     await tick(); geometry('resize'); check(opened === 4, 'account menu did not receive clicks');
-    const root = frame.contentWindow.fixtureBannerRoot;
-    const bar = root.querySelector('.bar'), manage = root.querySelector('.manage');
+    check(rect(start).right <= rect(center).left + 0.5 && rect(center).right <= rect(control).left + 0.5,
+      'narrow banner parts must not overlap');
+    check(win.getComputedStyle(root.querySelector('.readout code')).textOverflow === 'ellipsis', 'narrow domain must be able to ellipsize');
+    const manage = root.querySelector('.manage');
     const panel = root.querySelector('.popover'), swatch = root.querySelector('.presets .swatch.stripe');
     const bandPattern = frame.contentWindow.getComputedStyle(bar).backgroundImage;
     const swatchPattern = frame.contentWindow.getComputedStyle(swatch).backgroundImage;
@@ -72,9 +93,22 @@ frame.onload = async () => {
       'banner and swatch must have the same 12px yellow/black stripes');
     manage.click();
     const box = panel.getBoundingClientRect();
-    check(!panel.hidden && box.top >= manage.getBoundingClientRect().bottom && box.right <= frame.clientWidth,
-      'management panel must open under its button and fit the narrow viewport');
+    check(!panel.hidden && box.top >= manage.getBoundingClientRect().bottom && box.left >= 0 && box.right <= frame.clientWidth,
+      'settings panel must open under its button and fit the narrow viewport');
     root.querySelector('.close').click();
+    const admin = root.querySelector('.admin'), adminPanel = root.querySelector('.admin-panel');
+    admin.click();
+    const adminBox = adminPanel.getBoundingClientRect();
+    check(!adminPanel.hidden && adminBox.top >= admin.getBoundingClientRect().bottom && adminBox.left >= 0 && adminBox.right <= frame.clientWidth,
+      'manager panel must open under its button and fit the narrow viewport');
+    const domains = [...root.querySelectorAll('.row-domain')];
+    check(domains.map(el => el.textContent).join() === 'example.test,other.test' && domains.every(el => el.scrollWidth <= el.clientWidth),
+      'manager must list every saved domain without truncation');
+    root.querySelectorAll('.row-check')[1].click();
+    root.querySelector('.admin-presets .swatch[aria-label="青"]').click();
+    root.querySelector('.admin-save').click(); await tick();
+    check(JSON.stringify(win.fixtureWrites) === '[["azureTenantBanner:other.test"]]', 'bulk apply must write only the selected tenant');
+    root.querySelector('.admin-close').click();
     tenant.hidden = true; await tick();
     check(!host.isConnected && header.getBoundingClientRect().top === 0 &&
       main.getBoundingClientRect().top === 48, 'layout was not restored');
@@ -88,7 +122,7 @@ try {
   const test = Bun.spawnSync([chrome,'--headless','--disable-background-networking',
     '--no-first-run','--disable-default-apps','--no-default-browser-check',
     '--user-data-dir=' + profile,'--virtual-time-budget=3000','--dump-dom',
-    'data:text/html;base64,' + Buffer.from(page).toString('base64')]);
+    'data:text/html;charset=utf-8;base64,' + Buffer.from(page).toString('base64')]);
   const result = test.stdout.toString().match(/<output id="result">([^<]*)<\/output>/)?.[1];
   if (test.exitCode !== 0 || result !== 'PASS') throw new Error(result ?? ('Chrome exited ' + test.exitCode + ' (' + test.signalCode + '): ' + test.stderr.toString().slice(-1500)));
   console.log('Chrome layout: absolute/fixed header, scroll, resize, controls and cleanup passed.');
