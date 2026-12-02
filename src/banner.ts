@@ -6,11 +6,20 @@
   const host = document.createElement('div');
   host.id = 'azure-tenant-banner-extension';
   const layout = new CSSStyleSheet();
-  let reservedHeight = -1;
+  layout.replaceSync(`
+    html:has(> #azure-tenant-banner-extension) {
+      display:grid !important; grid-template-rows:auto minmax(0,1fr) !important;
+      grid-template-columns:minmax(0,1fr) !important; height:100% !important; overflow:hidden !important;
+    }
+    html:has(> #azure-tenant-banner-extension) > body {
+      grid-area:2 / 1 !important; position:relative !important; inset:auto !important;
+      height:auto !important; min-height:0 !important; max-height:none !important;
+      margin:0 !important; transform:translateZ(0) !important;
+    }`);
   const shadow = host.attachShadow({mode:'closed'});
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(`
-    :host { all:initial; display:block; position:fixed; inset:0 0 auto; z-index:2147483000; min-height:40px;
+    :host { all:initial; display:block; position:relative; grid-area:1 / 1; min-width:0; z-index:2147483000; min-height:40px;
       color-scheme:light dark; --surface:light-dark(#fff,#292929); --subtle:light-dark(#f5f5f5,#1f1f1f);
       --text:light-dark(#242424,#f0f0f0); --muted:light-dark(#616161,#adadad); --stroke:light-dark(#d1d1d1,#525252);
       --accent:light-dark(#0f6cbd,#62abf5); --brand:#0f6cbd; --brand-hover:#115ea3; --danger:light-dark(#b10e1c,#f1707b);
@@ -150,17 +159,6 @@
     edit = null; panel.hidden = true; manage.setAttribute('aria-expanded', 'false');
     if (restoreFocus && !manage.disabled && host.isConnected) manage.focus();
   }
-  function reserveSpace() {
-    if (!host.isConnected) return;
-    const height = Math.ceil(host.getBoundingClientRect().height);
-    if (reservedHeight === height) return;
-    reservedHeight = height;
-    layout.replaceSync(`html:has(> #azure-tenant-banner-extension) > body {
-      position:absolute !important; inset:${height}px 0 0 !important;
-      height:auto !important; min-height:0 !important; max-height:none !important;
-      margin:0 !important; transform:translateZ(0) !important;
-    }`);
-  }
   function render() {
     if (!current) {
       if (host.isConnected) host.remove();
@@ -184,7 +182,6 @@
     manage.title = !current.domain ? 'ディレクトリドメインを確認できないため登録できません' :
       storageFailed ? '設定を読み込めませんでした' : '';
     if (host.parentElement !== document.documentElement) document.documentElement.append(host);
-    reserveSpace();
     if (!document.adoptedStyleSheets.includes(layout)) document.adoptedStyleSheets.push(layout);
     updatePanel();
   }
@@ -309,7 +306,5 @@
   });
   observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true,attributeOldValue:true,
     attributes:true,attributeFilter:['aria-label','aria-hidden','hidden','inert','class','style']});
-  window.addEventListener('resize', reserveSpace);
-  new ResizeObserver(reserveSpace).observe(host);
   sync();
 })();

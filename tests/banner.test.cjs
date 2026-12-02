@@ -134,7 +134,7 @@ test('reserved layout exists only while a banner is mounted and preserves other 
   await flush();
   const [original,layout]=document.adoptedStyleSheets;
   assert.equal(original,originalSheet);
-  assert.match(layout.css,/inset:40px 0 0/);
+  assert.match(layout.css,/grid-template-rows:auto minmax\(0,1fr\)/);
   assert.match(layout.css,/transform:translateZ\(0\)/);
   changeDirectory(null);
   assert.equal(element('host').isConnected,false);
