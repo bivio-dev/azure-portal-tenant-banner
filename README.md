@@ -63,10 +63,14 @@ RELEASE_TAG=v0.0.1 bun run package
 ```
 
 ZIP は `artifacts/azure-portal-tenant-banner-v0.0.1.zip`。入力はビルド済みの
-`manifest.json`、`tenant.js`、`banner.js` のみで、マニフェストは ZIP のルートに入る。
+`manifest.json`、`tenant.js`、`banner.js` とルートの `LICENSE`。マニフェストとライセンスは ZIP のルートに入る。
 拡張に配布ファイルを追加するときは `scripts/package.ts` の一覧も更新する。
 
 GitHub Actions の **Build Chrome extension package** は手動で起動するか、
 `v*` タグの push で起動する。型チェック、ビルド、テスト、ZIP 作成が成功したら、
 実行結果の Artifacts からその ZIP を直接ダウンロードできる。
 ワークフローはストアへのアップロード、審査提出、公開をしない。
+
+## ライセンス
+
+[MIT](LICENSE)。[SPDXのMIT原文](https://spdx.org/licenses/MIT.html)の年・著作権者欄のみを置き換えています。

@@ -30,12 +30,14 @@ async function pack() {
     }
   }
 
+  const license = join(root, 'LICENSE');
+  if (!(await Bun.file(license).exists())) throw new Error('Missing release LICENSE');
   const dir = join(root, 'artifacts');
   mkdirSync(dir, { recursive: true });
   const name = 'azure-portal-tenant-banner-' + tag + '.zip';
   const file = join(dir, name);
   rmSync(file, { force: true });
-  const zipped = Bun.spawnSync(['zip', '-Xq', file, ...files], { cwd: extension, stderr: 'inherit' });
+  const zipped = Bun.spawnSync(['zip', '-Xjq', file, ...files, license], { cwd: extension, stderr: 'inherit' });
   if (zipped.exitCode !== 0) throw new Error('Could not create the release ZIP');
   const check = Bun.spawnSync(['unzip', '-tq', file], { stderr: 'inherit' });
   if (check.exitCode !== 0) throw new Error('Release ZIP failed integrity check');
