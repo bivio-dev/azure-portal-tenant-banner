@@ -8,7 +8,7 @@
   const shadow = host.attachShadow({mode:'closed'});
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(`
-    :host { all:initial; display:block; position:sticky; top:0; z-index:2147483000; min-height:40px; }
+    :host { all:initial; display:block; position:sticky; top:var(--azure-banner-top, 0px); z-index:2147483000; min-height:40px; }
     * { box-sizing:border-box; }
     .bar { position:relative; min-height:40px; padding:4px 10px; display:flex; gap:8px; align-items:center;
       background:#404650; color:white; font:13px system-ui,sans-serif; }
@@ -97,27 +97,54 @@
     edit = null; panel.hidden = true; manage.setAttribute('aria-expanded', 'false');
     if (restoreFocus && !manage.disabled && host.isConnected) manage.focus();
   }
-  function shiftHeader(header: HTMLElement | null) {
-    if (shifted?.el !== header && shifted) {
-      if (shifted.el.style.top === shifted.applied) shifted.el.style.top = shifted.original;
-      shifted = null;
+  function restoreHeader() {
+    if (shifted && shifted.el.style.top === shifted.applied) shifted.el.style.top = shifted.original;
+    shifted = null;
+  }
+  function nativeHeader(value: TenantContext) {
+    const header = value.header ?? value.account;
+    let outer: HTMLElement | null = null;
+    for (let el: HTMLElement | null = header; el && el !== document.body; el = el.parentElement) {
+      const cs = getComputedStyle(el);
+      const bounds = el.getBoundingClientRect();
+      // Follow the toolbar's positioned wrapper, not a full-height app shell.
+      if (['absolute','fixed','sticky'].includes(cs.position) &&
+          (cs.top === '0px' || (shifted?.el === el && el.style.top === shifted.applied)) &&
+          bounds.height > 0 && bounds.height < window.innerHeight / 2) outer = el;
     }
-    if (!header || (shifted && shifted.el.style.top === shifted.applied)) return;
-    const cs = getComputedStyle(header);
-    if (!['fixed','sticky'].includes(cs.position) || cs.top !== '0px') return;
-    const applied = host.getBoundingClientRect().height + 'px';
-    const original = header.style.top;
-    header.style.top = applied;
-    shifted = {el:header, original, applied};
+    return {header:outer ?? header, anchored:outer !== null};
+  }
+  function setBannerTop(top: number) {
+    const value = top > 0 ? Math.ceil(top) + 'px' : '';
+    if (host.style.getPropertyValue('--azure-banner-top') !== value)
+      host.style.setProperty('--azure-banner-top', value);
+  }
+  function place(value: TenantContext) {
+    const {header, anchored} = nativeHeader(value);
+    if (shifted?.el !== header) restoreHeader();
+    if (anchored || !value.header) {
+      if (document.body.firstChild !== host) document.body.prepend(host);
+    } else if (host.nextSibling !== header) {
+      header.before(host);
+    }
+    if (anchored) {
+      const applied = host.getBoundingClientRect().height + 'px';
+      if (!shifted || header.style.top !== shifted.applied)
+        shifted = {el:header, original:header.style.top, applied};
+      shifted.applied = applied;
+      if (header.style.top !== applied) header.style.top = applied;
+    }
+
+    // If native layout prevents separation above, keep the toolbar usable below it.
+    const bounds = header.getBoundingClientRect();
+    const account = value.account.getBoundingClientRect();
+    const nativeBottom = Math.max(bounds.bottom, account.bottom);
+    const overlapsTop = Math.min(bounds.top, account.top) < host.getBoundingClientRect().height && nativeBottom > 0;
+    setBannerTop(overlapsTop ? nativeBottom : 0);
   }
   function render() {
     if (!current) {
-      host.remove(); shiftHeader(null); return;
-    }
-    if (current.header) {
-      if (host.nextSibling !== current.header) current.header.before(host);
-    } else if (document.body.firstChild !== host) {
-      document.body.prepend(host);
+      host.remove(); restoreHeader(); setBannerTop(0); return;
     }
     const pref = setting(current);
     bar.classList.toggle('stripe', pref?.style === 'stripe');
@@ -134,7 +161,7 @@
     manage.disabled = !current.domain || !storageReady;
     manage.title = !current.domain ? 'ディレクトリドメインを確認できないため登録できません' :
       storageFailed ? '設定を読み込めませんでした' : '';
-    shiftHeader(current.header);
+    place(current);
     updatePanel();
   }
   function read() {
@@ -258,11 +285,8 @@
   });
   observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true,attributeOldValue:true,
     attributes:true,attributeFilter:['aria-label','aria-hidden','hidden','inert','class','style']});
-  new ResizeObserver(() => {
-    if (shifted && shifted.el.style.top === shifted.applied) {
-      shifted.applied = host.getBoundingClientRect().height + 'px';
-      shifted.el.style.top = shifted.applied;
-    }
-  }).observe(host);
+  window.addEventListener('resize', schedule);
+  window.addEventListener('scroll', schedule, {capture:true, passive:true});
+  new ResizeObserver(schedule).observe(host);
   sync();
 })();

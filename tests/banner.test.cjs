@@ -6,11 +6,12 @@ const path = require('node:path');
 const base = path.join(__dirname,'..','extension');
 const tenant = require('./fixture.cjs');
 
-function createFixture({getPrefs} = {}) {
+function createFixture({getPrefs, fixedWrapper = false, stuckAtTop = false} = {}) {
   const made = new Map(), attrs = new Map(), listeners = new Map();
   function element(key) {
     if (!made.has(key)) made.set(key,{
-      hidden:false, disabled:false, classList:{add(){},toggle(){}}, style:{}, dataset:{}, isConnected:true,
+      hidden:false, disabled:false, classList:{add(){},toggle(){}},
+      style:{getPropertyValue(k){return this[k] ?? '';},setProperty(k,v){this[k]=v;}}, dataset:{}, isConnected:true,
       focus(){}, remove(){this.isConnected=false;}, append(){}, getBoundingClientRect:()=>({height:40}),
       addEventListener(event,fn){listeners.set(key+event,fn);},
       setAttribute(k,v){attrs.set(key+k,v);},
@@ -19,16 +20,23 @@ function createFixture({getPrefs} = {}) {
     return made.get(key);
   }
   const body={firstChild:null, prepend(el){el.isConnected=true;el.nextSibling=null;this.firstChild=el;}};
-  const header={style:{},before(el){el.isConnected=true;el.nextSibling=this;}};
-  const a={header,account:{},domain:'a.example.com',name:'A'}, b={...a,domain:'b.example.com',name:'B'};
+  const rect = (top,height) => ({top,height,bottom:top+height});
+  const wrapper = fixedWrapper ? {
+    style:{top:'0px'}, parentElement:body, position:'fixed',
+    getBoundingClientRect(){return rect(parseFloat(this.style.top),48);}
+  } : null;
+  const top = () => wrapper ? wrapper.getBoundingClientRect().top : stuckAtTop ? 0 : 40;
+  const header={style:{},parentElement:wrapper ?? body, getBoundingClientRect:()=>rect(top(),48),
+    before(el){el.isConnected=true;el.nextSibling=this;body.firstChild=null;}};
+  const a={header,account:{parentElement:header,getBoundingClientRect:()=>rect(top()+5,34)},domain:'a.example.com',name:'A'}, b={...a,domain:'b.example.com',name:'B'};
   let live=a;
   const store={}, writes=[], windows = {};
   const sandbox={
     URL, queueMicrotask, console, location:{origin:'https://portal.azure.com',href:'https://portal.azure.com/'},
     AzureTenantBanner:{...tenant,read:()=>live},
-    CSSStyleSheet: class {replaceSync(){}}, getComputedStyle:()=>({position:'static'}),
+    CSSStyleSheet: class {replaceSync(){}}, getComputedStyle:el=>({position:el.position ?? 'static',top:el.style?.top ?? 'auto'}),
     MutationObserver:class {observe(){}}, ResizeObserver:class {observe(){}},
-    window:{addEventListener:(event,fn)=>{windows[event]=fn;}},
+    window:{innerHeight:800,addEventListener:(event,fn)=>{windows[event]=fn;}},
     document:{body,documentElement:{},createElement:tag=>tag==='div'?element('host'):{
       classList:{add(){}},style:{},dataset:{},setAttribute(k,v){this[k]=v;},
       addEventListener(_key,fn){this.click=fn; element('swatch'+this.title).choose=fn;}
@@ -40,7 +48,7 @@ function createFixture({getPrefs} = {}) {
     }}}
   };
   vm.runInNewContext(fs.readFileSync(path.join(base,'banner.js'),'utf8'),sandbox);
-  return {a,b,body,store,writes,attrs,element,press:key=>listeners.get(key+'click')(),
+  return {a,b,body,wrapper,store,writes,attrs,element,press:key=>listeners.get(key+'click')(),
     changeDirectory(next) {live=next; windows.hashchange();},
     changeScope(hash) {sandbox.location.href='https://portal.azure.com/'+hash; windows.hashchange();}};
 }
@@ -125,4 +133,21 @@ test('a directory navigation grays out the old DOM even before it is replaced', 
   assert.equal(element('.readout code').textContent,b.domain);
   assert.notEqual(element('.readout code').textContent,a.domain);
   assert.equal(element('.bar').style.backgroundColor,'');
+});
+
+test('an unlabeled fixed toolbar wrapper moves down by the banner height and is restored on removal', async () => {
+  const {a,wrapper,body,element,changeDirectory}=createFixture({fixedWrapper:true});
+  await flush();
+  changeDirectory({...a,header:null});
+  assert.equal(body.firstChild,element('host'));
+  assert.equal(wrapper.style.top,'40px');
+  assert.equal(element('host').style.getPropertyValue('--azure-banner-top'),'');
+  changeDirectory(null);
+  assert.equal(wrapper.style.top,'0px');
+});
+test('a toolbar that cannot move gets precedence over the banner', async () => {
+  const {a,element,changeDirectory}=createFixture({stuckAtTop:true});
+  await flush();
+  changeDirectory(a);
+  assert.equal(element('host').style.getPropertyValue('--azure-banner-top'),'48px');
 });
