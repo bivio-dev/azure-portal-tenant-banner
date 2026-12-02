@@ -21,6 +21,8 @@ jobs:
       - run: bun run typecheck
       - name: Build and test
         run: bun run test
+      - name: Verify layout in Chrome
+        run: bun scripts/test-layout.ts
       - name: Package Chrome Web Store ZIP
         id: package
         env:

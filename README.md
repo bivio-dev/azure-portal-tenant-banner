@@ -68,10 +68,10 @@ The `version` in `extension/manifest.json` is the source of truth. Use the SemVe
 bun install --frozen-lockfile
 bun run typecheck
 bun run test
-RELEASE_TAG=v0.0.3 bun run package
+RELEASE_TAG=v0.0.4 bun run package
 ```
 
-The result is `artifacts/azure-portal-tenant-banner-v0.0.3.zip`. It contains `manifest.json`, `tenant.js`, `banner.js`, and `LICENSE` at the archive root. If the extension needs more files, update the allowlist in `scripts/package.ts`.
+The result is `artifacts/azure-portal-tenant-banner-v0.0.4.zip`. It contains `manifest.json`, `tenant.js`, `banner.js`, and `LICENSE` at the archive root. If the extension needs more files, update the allowlist in `scripts/package.ts`.
 
 Run **Build Chrome extension package** manually in GitHub Actions or push a `v*` tag to trigger it. After type checks, build, tests, and packaging pass, download the ZIP directly from the run's **Artifacts** section. The workflow does not upload to the store, submit for review, or publish.
 

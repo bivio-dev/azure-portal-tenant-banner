@@ -6,6 +6,7 @@
     "typecheck": "bun --bun tsc --noEmit",
     "build": "bun --bun tsc",
     "test": "bun run build && bun test",
+    "test:layout": "bun run build && bun scripts/test-layout.ts",
     "package": "bun scripts/package.ts"
   },
   "devDependencies": {

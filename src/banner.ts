@@ -5,10 +5,12 @@
   const tenant = AzureTenantBanner;
   const host = document.createElement('div');
   host.id = 'azure-tenant-banner-extension';
+  const layout = new CSSStyleSheet();
+  let reservedHeight = -1;
   const shadow = host.attachShadow({mode:'closed'});
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(`
-    :host { all:initial; display:block; position:sticky; top:var(--azure-banner-top, 0px); z-index:2147483000; min-height:40px; }
+    :host { all:initial; display:block; position:fixed; inset:0 0 auto; z-index:2147483000; min-height:40px; }
     * { box-sizing:border-box; }
     .bar { position:relative; min-height:40px; padding:4px 10px; display:flex; gap:8px; align-items:center;
       background:#404650; color:white; font:13px system-ui,sans-serif; }
@@ -56,7 +58,6 @@
   const prefs = new Map<string,TenantPreference>();
   let current: TenantContext | null = null;
   let edit: Edit | null = null;
-  let shifted: {el:HTMLElement; original:string; applied:string} | null = null;
   let routeHold: VerifiedContext | null = null;
   let storageReady = false, storageFailed = false, queued = false, observedURL = new URL(location.href);
 
@@ -97,54 +98,23 @@
     edit = null; panel.hidden = true; manage.setAttribute('aria-expanded', 'false');
     if (restoreFocus && !manage.disabled && host.isConnected) manage.focus();
   }
-  function restoreHeader() {
-    if (shifted && shifted.el.style.top === shifted.applied) shifted.el.style.top = shifted.original;
-    shifted = null;
-  }
-  function nativeHeader(value: TenantContext) {
-    const header = value.header ?? value.account;
-    let outer: HTMLElement | null = null;
-    for (let el: HTMLElement | null = header; el && el !== document.body; el = el.parentElement) {
-      const cs = getComputedStyle(el);
-      const bounds = el.getBoundingClientRect();
-      // Follow the toolbar's positioned wrapper, not a full-height app shell.
-      if (['absolute','fixed','sticky'].includes(cs.position) &&
-          (cs.top === '0px' || (shifted?.el === el && el.style.top === shifted.applied)) &&
-          bounds.height > 0 && bounds.height < window.innerHeight / 2) outer = el;
-    }
-    return {header:outer ?? header, anchored:outer !== null};
-  }
-  function setBannerTop(top: number) {
-    const value = top > 0 ? Math.ceil(top) + 'px' : '';
-    if (host.style.getPropertyValue('--azure-banner-top') !== value)
-      host.style.setProperty('--azure-banner-top', value);
-  }
-  function place(value: TenantContext) {
-    const {header, anchored} = nativeHeader(value);
-    if (shifted?.el !== header) restoreHeader();
-    if (anchored || !value.header) {
-      if (document.body.firstChild !== host) document.body.prepend(host);
-    } else if (host.nextSibling !== header) {
-      header.before(host);
-    }
-    if (anchored) {
-      const applied = host.getBoundingClientRect().height + 'px';
-      if (!shifted || header.style.top !== shifted.applied)
-        shifted = {el:header, original:header.style.top, applied};
-      shifted.applied = applied;
-      if (header.style.top !== applied) header.style.top = applied;
-    }
-
-    // If native layout prevents separation above, keep the toolbar usable below it.
-    const bounds = header.getBoundingClientRect();
-    const account = value.account.getBoundingClientRect();
-    const nativeBottom = Math.max(bounds.bottom, account.bottom);
-    const overlapsTop = Math.min(bounds.top, account.top) < host.getBoundingClientRect().height && nativeBottom > 0;
-    setBannerTop(overlapsTop ? nativeBottom : 0);
+  function reserveSpace() {
+    if (!host.isConnected) return;
+    const height = Math.ceil(host.getBoundingClientRect().height);
+    if (reservedHeight === height) return;
+    reservedHeight = height;
+    layout.replaceSync(`html:has(> #azure-tenant-banner-extension) > body {
+      position:absolute !important; inset:${height}px 0 0 !important;
+      height:auto !important; min-height:0 !important; max-height:none !important;
+      margin:0 !important; transform:translateZ(0) !important;
+    }`);
   }
   function render() {
     if (!current) {
-      host.remove(); restoreHeader(); setBannerTop(0); return;
+      if (host.isConnected) host.remove();
+      if (document.adoptedStyleSheets.includes(layout))
+        document.adoptedStyleSheets = document.adoptedStyleSheets.filter(sheet => sheet !== layout);
+      return;
     }
     const pref = setting(current);
     bar.classList.toggle('stripe', pref?.style === 'stripe');
@@ -161,7 +131,9 @@
     manage.disabled = !current.domain || !storageReady;
     manage.title = !current.domain ? 'ディレクトリドメインを確認できないため登録できません' :
       storageFailed ? '設定を読み込めませんでした' : '';
-    place(current);
+    if (host.parentElement !== document.documentElement) document.documentElement.append(host);
+    reserveSpace();
+    if (!document.adoptedStyleSheets.includes(layout)) document.adoptedStyleSheets.push(layout);
     updatePanel();
   }
   function read() {
@@ -285,8 +257,6 @@
   });
   observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true,attributeOldValue:true,
     attributes:true,attributeFilter:['aria-label','aria-hidden','hidden','inert','class','style']});
-  window.addEventListener('resize', schedule);
-  window.addEventListener('scroll', schedule, {capture:true, passive:true});
-  new ResizeObserver(schedule).observe(host);
+  new ResizeObserver(reserveSpace).observe(host);
   sync();
 })();
