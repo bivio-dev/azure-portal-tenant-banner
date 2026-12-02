@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>テナント帯デザイン比較</title>
+<style>
+:root{
+  --bg:#f4f5f7;--surface:#fff;--text:#1c1e21;--muted:#5d6570;--line:#d8dce2;--accent:#2557d6;
+  --ph:#ffffff;--ph-text:#1c1e21;--pb:#eef0f3;--card:#fff;
+  --gray:#5b626d;--gray-fg:#fff;--warn-bg:#fff4d6;--warn-fg:#5c4300;--danger:#b42318;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#121418;--surface:#1c1f25;--text:#e6e8eb;--muted:#9aa1ab;--line:#343a44;--accent:#86a8ff;
+    --ph:#1f2227;--ph-text:#e6e8eb;--pb:#15171b;--card:#22262d;
+    --gray:#4a515c;--gray-fg:#fff;--warn-bg:#3d3214;--warn-fg:#ffe3a0;--danger:#ff8a80;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#121418;--surface:#1c1f25;--text:#e6e8eb;--muted:#9aa1ab;--line:#343a44;--accent:#86a8ff;
+  --ph:#1f2227;--ph-text:#e6e8eb;--pb:#15171b;--card:#22262d;
+  --gray:#4a515c;--gray-fg:#fff;--warn-bg:#3d3214;--warn-fg:#ffe3a0;--danger:#ff8a80;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.5}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.95em}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ---- 比較ページ ---- */
+.page{max-width:1400px;margin:0 auto;padding:20px 16px 48px}
+.page h1{font-size:22px;margin:0 0 4px}
+.lead{color:var(--muted);margin:0 0 14px}
+.toolbar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:16px}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg button,.tb{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:4px 10px}
+.seg button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.toolbar .hint{flex-basis:100%;color:var(--muted);font-size:12px;margin:0}
+.rec{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:10px 14px;margin-bottom:16px}
+.rec p{margin:4px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr));gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}
+.card-h{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.card-h h2{font-size:17px;margin:0}
+.card-h .spec{color:var(--muted);font-size:12px}
+.card-h .go{margin-left:auto;border:1px solid var(--accent);color:var(--accent);background:transparent;border-radius:6px;padding:3px 10px}
+.card .frame{height:400px;border:1px solid var(--line);border-radius:6px}
+.pc{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;font-size:13px}
+.pc ul{margin:2px 0 0;padding-left:18px}
+.pc b{font-size:12px}
+@media (max-width:600px){.pc{grid-template-columns:1fr}}
+
+/* ---- 最大化 ---- */
+body.focus .page{display:none}
+#focus{display:none}
+body.focus #focus{display:block;position:fixed;inset:0}
+#focus .frame{height:100vh;border:0}
+.back{position:fixed;right:10px;bottom:10px;z-index:50;font-size:12px;padding:3px 9px;border-radius:6px;border:1px solid var(--line);background:var(--surface);opacity:.85}
+.dock{position:absolute;left:10px;bottom:10px;z-index:40;display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:12px;max-width:calc(100% - 100px)}
+.dock select{font:inherit;padding:2px 4px}
+
+/* ---- 模擬Portal ---- */
+.frame{position:relative;display:flex;flex-direction:column;overflow:hidden;background:var(--pb);min-width:0}
+.ph{flex:0 0 40px;display:flex;align-items:center;gap:12px;padding:0 12px;background:var(--ph);color:var(--ph-text);border-bottom:1px solid var(--line);font-size:13px;min-width:0}
+.ph .logo{font-weight:600;white-space:nowrap}
+.ph .search{flex:1;min-width:40px;max-width:420px;height:26px;border:1px solid var(--line);border-radius:4px;color:var(--muted);padding:3px 8px;font-size:12px;overflow:hidden;white-space:nowrap}
+.ph .icons{color:var(--muted);letter-spacing:6px;white-space:nowrap}
+.acct{text-align:right;line-height:1.2;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px;border:1px dashed var(--muted);border-radius:4px;padding:2px 6px}
+.acct small{color:var(--muted)}
+.pbody{flex:1;display:flex;min-height:0}
+.nav{flex:0 0 44px;border-right:1px solid var(--line);background:var(--ph)}
+.main{flex:1;padding:14px;overflow:auto;min-width:0}
+.main h3{margin:0 0 10px;font-size:16px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:6px;height:60px;padding:8px;color:var(--muted);font-size:12px}
+.noacct{color:var(--muted);font-size:12px;margin-top:10px}
+
+/* ---- 帯 共通 ---- */
+.bn{display:flex;align-items:center;gap:8px;padding:0 8px;min-width:0;color:var(--gray-fg);background:var(--gray);flex:0 0 auto}
+.bn.k-unv{background:repeating-linear-gradient(90deg,var(--gray) 0 10px,color-mix(in srgb,var(--gray) 85%,#000) 10px 12px)}
+.bn.stripe{background:repeating-linear-gradient(135deg,#facc15 0 14px,#111 14px 28px)!important;color:#000}
+.bn.stripe .t{background:#facc15;color:#000;padding:0 6px;border-radius:3px;box-shadow:0 0 0 1px #111}
+.bn .chip{font-weight:700;white-space:nowrap;border:1.5px solid currentColor;border-radius:4px;padding:0 6px;font-size:12px}
+.bn .meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.bn .sp{flex:1}
+.bn-btn{flex:0 0 auto;border:1px solid rgba(0,0,0,.35);background:var(--surface);color:var(--text);border-radius:4px;padding:1px 10px;font-size:12px;white-space:nowrap}
+/* A 一行スリム */
+.p-A .bn{height:28px;font-size:12px}
+.p-A .bn .nm{white-space:nowrap}
+.p-A .bn .sep{opacity:.7;margin:0 4px}
+/* B 表示名ファースト */
+.p-B .bn{height:60px;padding:0 14px;gap:12px}
+.p-B .bn .mainc{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.p-B .bn .big{font-size:24px;font-weight:800;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.p-B .bn .meta{font-size:11px;opacity:.95;max-width:100%}
+/* C ドメイン照合 */
+.p-C .bn{height:40px;gap:10px}
+.p-C .bn .mainc{flex:1;min-width:0;display:flex;align-items:baseline;gap:10px;overflow:hidden}
+.p-C .bn .dom{font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.p-C .bn .meta{font-size:12px;opacity:.9}
+.p-C .bn .tag{font-weight:700;white-space:nowrap;background:rgba(0,0,0,.22);padding:1px 8px;border-radius:999px}
+.p-C .bn.stripe .tag{background:#facc15}
+/* D 二段インライン */
+.p-D .bn{flex-direction:column;align-items:stretch;gap:0;padding:0}
+.p-D .bn .r1{display:flex;align-items:center;gap:8px;height:26px;padding:0 8px;min-width:0}
+.p-D .bn .r1 .nm{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p-D .bn .r2{display:flex;gap:16px;height:20px;align-items:center;padding:0 8px;font-size:11px;background:rgba(0,0,0,.18);min-width:0;overflow:hidden;white-space:nowrap}
+.p-D .bn.stripe .r2{background:transparent}
+.p-D .bn .lbl{opacity:.8}
+
+/* ---- 設定UI 共通 ---- */
+.set{background:var(--surface);color:var(--text);font-size:13px;display:flex;flex-direction:column;gap:9px}
+.set-h{font-size:14px}
+.set-h code{display:block;font-size:12px;color:var(--muted);word-break:break-all}
+.f{display:flex;flex-direction:column;gap:4px}
+.f > span{font-size:12px;color:var(--muted)}
+.f input[type=text]{border:1px solid var(--line);border-radius:4px;padding:4px 6px;background:var(--surface);min-width:0}
+.presets{display:flex;flex-wrap:wrap;gap:4px}
+.presets button{display:flex;align-items:center;gap:4px;border:1px solid var(--line);background:var(--surface);border-radius:4px;padding:2px 6px;font-size:12px}
+.presets i{display:inline-block;width:12px;height:12px;border-radius:2px;background:var(--c);border:1px solid rgba(0,0,0,.3)}
+.crow{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.crow input[type=color]{width:36px;height:28px;padding:0;border:1px solid var(--line);border-radius:4px;background:none}
+.crow input[data-in=hex]{width:90px;font-family:ui-monospace,Menlo,monospace}
+.err{color:var(--danger);font-size:12px}
+.chk{display:flex;gap:6px;align-items:center}
+.dim{opacity:.45}
+.pv{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted)}
+.pvchip{display:inline-block;padding:2px 10px;border-radius:4px;font-weight:700;font-size:12px;border:1px solid rgba(0,0,0,.3)}
+.pvchip.stripe{background:repeating-linear-gradient(135deg,#facc15 0 8px,#111 8px 16px)!important}
+.pvchip.stripe span{background:#facc15;color:#000;padding:0 4px}
+.note{margin:0;font-size:11px;color:var(--muted)}
+.warn{background:var(--warn-bg);color:var(--warn-fg);border-radius:6px;padding:8px;font-size:12px}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+.acts button{border:1px solid var(--line);background:var(--surface);border-radius:4px;padding:4px 12px}
+.acts .pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.acts .del{color:var(--danger);border-color:var(--danger)}
+/* A: ポップオーバー */
+.pop{position:absolute;top:32px;right:8px;width:300px;max-width:calc(100% - 16px);max-height:calc(100% - 40px);overflow:auto;padding:12px;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:30}
+/* B: ドロワー */
+.drawer{position:absolute;top:0;right:0;bottom:0;width:340px;max-width:100%;overflow:auto;padding:16px;border-left:1px solid var(--line);box-shadow:-8px 0 24px rgba(0,0,0,.25);z-index:30}
+/* C: モーダル */
+.backdrop{position:absolute;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:30;padding:10px}
+.modal{width:400px;max-width:100%;max-height:100%;overflow:auto;padding:16px;border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.35)}
+/* D: インライン展開 */
+.inline{flex:0 0 auto;max-height:55%;overflow:auto;padding:10px 12px;border-bottom:2px solid var(--line);display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 16px;align-items:start}
+.inline .set-h,.inline .warn,.inline .acts,.inline .note{grid-column:1/-1}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Azure Portal テナント帯 デザイン比較（4案）</h1>
+  <p class="lead">固定帯は標準ヘッダーより上。照合キーはアカウント欄のディレクトリドメイン。ここは架空データのモックで、登録内容はこのページのメモリ内だけに保持します（再読み込みで初期化）。</p>
+  <div class="toolbar">
+    <span>架空の状態:</span><div class="seg" id="seg"></div>
+    <button class="tb" data-act="theme" id="themeBtn"></button>
+    <button class="tb" data-act="reset">初期データに戻す</button>
+    <p class="hint">登録データは4案で共有。管理画面を開いたまま別の状態へ切り替えると、ドメイン変化時に保存・削除が無効化される挙動を確認できます。</p>
+  </div>
+  <div class="rec">
+    <b>推奨: C ドメイン照合</b>
+    <p>照合の根拠であるドメインを帯の主役にし、高さ40pxで状態記号・表示名も同時に見せられる。設定は対象ドメインを見出しに出すモーダルで、誤ったディレクトリへの登録に気づきやすい。表示名を遠目でも読ませたい場合は B の大きな表示名を C に取り込む余地あり。</p>
+  </div>
+  <div class="grid" id="grid"></div>
+</div>
+<div id="focus"></div>
+
+<script>
+'use strict';
+const PLANS = [
+  {id:'A',name:'A 一行スリム',spec:'高さ28px・1行 ／ 優先: 状態 > 表示名 > ディレクトリ・ドメイン ／ 設定: ポップオーバー',
+   pros:['Portalの縦幅をほとんど奪わない','全情報が1行で視線移動が少ない'],
+   cons:['狭い画面ではドメインが省略されやすい','文字が小さく、遠目では色頼みになりやすい']},
+  {id:'B',name:'B 表示名ファースト',spec:'高さ60px ／ 優先: 表示名 > 状態 > ディレクトリ・ドメイン ／ 設定: 右ドロワー',
+   pros:['自分で付けた名前が大きく、一目で分かる','ドロワーは広く、設定項目に余裕がある'],
+   cons:['縦幅を最も消費する','ドメインが小さく、表示名の付け間違いに気づきにくい']},
+  {id:'C',name:'C ドメイン照合',spec:'高さ40px ／ 優先: 状態 > ドメイン > 表示名 > ディレクトリ ／ 設定: 中央モーダル',
+   pros:['照合の根拠（ドメイン）が常に目に入る','モーダル見出しで登録対象ドメインを確認できる'],
+   cons:['ドメインは長く、読み取りに一瞬かかる','設定中はPortalが暗転して見えない']},
+  {id:'D',name:'D 二段インライン',spec:'高さ46px・2段 ／ 1段目: 状態＋表示名、2段目: ラベル付きディレクトリ・ドメイン ／ 設定: 帯の下に展開',
+   pros:['ラベル付きで初見でも意味が分かる','設定中も帯とPortalを見ながら操作できる'],
+   cons:['情報量が多く、常時表示としてはややうるさい','展開時にPortal全体が下へずれる']},
+];
+const SC = {
+  prod:{label:'本番（登録済・赤）',dir:'Contoso 本番',domain:'contoso-prod.onmicrosoft.com'},
+  stg:{label:'検証（登録済・黄黒縞）',dir:'Fabrikam 検証',domain:'fabrikam-stg.onmicrosoft.com'},
+  dev:{label:'開発（未登録）',dir:'Northwind 開発',domain:'northwind-dev.onmicrosoft.com'},
+  unv:{label:'ドメイン確認不能',dir:'Contoso 本番',domain:null},
+  none:{label:'アカウント欄なし',none:true},
+};
+const PRESETS = [['赤','#C62828'],['橙','#E65100'],['黄','#F9A825'],['緑','#2E7D32'],['青','#1565C0'],['紫','#6A1B9A']];
+const INIT = () => ({
+  'contoso-prod.onmicrosoft.com':{name:'本番 PROD',color:'#C62828',stripe:false},
+  'fabrikam-stg.onmicrosoft.com':{name:'検証 STG',color:'#F9A825',stripe:true},
+});
+let store = INIT();               // モック: メモリ内のみ（実装では chrome.storage.local）
+const st = {scen:'prod', view:null, edit:{}};
+const HEX = /^#[0-9a-fA-F]{6}$/;
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cur = () => SC[st.scen];
+function fg(hex){ // 白黒のうちコントラストの高い方
+  const l = [1,3,5].map(i => parseInt(hex.substr(i,2),16)/255).map(c => c<=.03928 ? c/12.92 : ((c+.055)/1.055)**2.4);
+  const L = .2126*l[0]+.7152*l[1]+.0722*l[2];
+  return (1.05)/(L+.05) > (L+.05)/.05 ? '#fff' : '#000';
+}
+
+function bannerInfo(){
+  const s = cur();
+  if (s.none) return null;
+  const reg = s.domain ? store[s.domain] : null; // 確認不能時は過去の色を引かない
+  const kind = !s.domain ? 'unv' : reg ? 'reg' : 'unreg';
+  return {
+    kind, reg, dir:esc(s.dir), dom: s.domain ? esc(s.domain) : '（確認不能）',
+    chip: kind==='reg' ? '◆ 登録済' : kind==='unreg' ? '○ 未登録' : '？ 未確認',
+    name: reg && reg.name ? esc(reg.name) : '',
+    cls: 'bn k-'+kind + (reg && reg.stripe ? ' stripe' : ''),
+    style: reg && !reg.stripe ? `background:${reg.color};color:${fg(reg.color)}` : '',
+  };
+}
+function bannerBtn(p,b){
+  if (b.kind==='unv') return `<button class="bn-btn" disabled title="ドメインを確認できないため登録できません">登録不可</button>`;
+  return `<button class="bn-btn" data-act="open" data-plan="${p}">${b.kind==='reg'?'管理':'登録'}</button>`;
+}
+function bannerHTML(p){
+  const b = bannerInfo(); if (!b) return '';
+  const btn = bannerBtn(p,b), chip = `<span class="t chip">${b.chip}</span>`;
+  let inner;
+  if (p==='A') inner = `${chip}${b.name?`<b class="t nm">${b.name}</b>`:''}<span class="t meta">${b.dir}<span class="sep">／</span><code>${b.dom}</code></span><span class="sp"></span>${btn}`;
+  if (p==='B') {
+    const big = b.name || (b.kind==='unreg' ? '未登録のディレクトリ' : b.kind==='unv' ? 'ドメイン未確認' : b.dir);
+    inner = `<div class="mainc"><span class="t big">${big}</span><span class="t meta">${b.dir} ／ <code>${b.dom}</code></span></div>${chip}${btn}`;
+  }
+  if (p==='C') inner = `${chip}<div class="mainc"><code class="t dom">${b.dom}</code><span class="t meta">${b.dir}</span></div>${b.name?`<span class="t tag">${b.name}</span>`:''}${btn}`;
+  if (p==='D') inner = `<div class="r1">${chip}<span class="t nm">${b.name || (b.kind==='reg'?'（表示名なし）':'')}</span><span class="sp"></span>${btn}</div>
+    <div class="r2"><span class="t"><span class="lbl">ディレクトリ:</span> ${b.dir}</span><span class="t"><span class="lbl">ドメイン:</span> <code>${b.dom}</code></span></div>`;
+  return `<div class="${b.cls}" style="${b.style}" role="region" aria-label="現在のディレクトリ">${inner}</div>`;
+}
+
+function formHTML(p){
+  const e = st.edit[p], reg = store[e.domain];
+  const presets = PRESETS.map(([n,c]) => `<button data-act="preset" data-plan="${p}" data-v="${c}" style="--c:${c}"><i></i>${n}</button>`).join('');
+  return `<div class="set" data-plan="${p}">
+    <div class="set-h"><b>${reg?'管理':'登録'}</b>　対象ドメイン<code>${esc(e.domain)}</code></div>
+    ${e.stale ? `<div class="warn" role="alert">⚠ 管理画面を開いた後にディレクトリが変わりました。誤登録を防ぐため保存・削除はできません。閉じてから帯の「登録/管理」で開き直してください。<br>開いた時: <code>${esc(e.domain)}</code></div>` : ''}
+    <label class="f"><span>表示名（任意）</span><input type="text" data-in="name" data-plan="${p}" value="${esc(e.name)}" maxlength="24" placeholder="例: 本番 PROD"></label>
+    <div class="f"><span>プリセット</span><div class="presets">${presets}</div></div>
+    <div class="f ${e.stripe?'dim':''}" data-colorf><span>色（ピッカー / HEX）</span><div class="crow">
+      <input type="color" data-in="picker" data-plan="${p}" value="${HEX.test(e.hex)?e.hex.toLowerCase():e.color.toLowerCase()}" aria-label="カラーピッカー">
+      <input type="text" data-in="hex" data-plan="${p}" value="${esc(e.hex)}" maxlength="7" aria-label="HEXカラー">
+      <span class="err" data-err></span></div></div>
+    <label class="chk"><input type="checkbox" data-in="stripe" data-plan="${p}" ${e.stripe?'checked':''}> 黄黒縞（色の代わりに縞模様）</label>
+    <div class="pv">プレビュー <span class="pvchip" data-pv></span></div>
+    <p class="note">実装時の保存先はこのChromeプロファイル内のみ（同期・外部送信なし）。</p>
+    <div class="acts">
+      <button class="pri" data-act="save" data-plan="${p}">保存</button>
+      ${reg?`<button class="del" data-act="del" data-plan="${p}">削除（グレーに戻す）</button>`:''}
+      <button data-act="close" data-plan="${p}">閉じる</button>
+    </div></div>`;
+}
+function settingsHTML(p){
+  if (!st.edit[p] || cur().none) return '';
+  const f = formHTML(p);
+  if (p==='A') return `<div class="pop">${f}</div>`;
+  if (p==='B') return `<div class="drawer">${f}</div>`;
+  if (p==='C') return `<div class="backdrop"><div class="modal" role="dialog" aria-modal="true">${f}</div></div>`;
+  return '';
+}
+function refresh(p){ // 入力中はフォーカスを保つため部分更新
+  const el = document.querySelector(`.set[data-plan="${p}"]`), e = st.edit[p];
+  if (!el || !e) return;
+  const ok = HEX.test(e.hex);
+  el.querySelector('[data-err]').textContent = ok ? '' : '#RRGGBB 形式で入力';
+  const pv = el.querySelector('[data-pv]'), label = esc(e.name.trim() || '◆ 登録済');
+  pv.className = 'pvchip' + (e.stripe ? ' stripe' : '');
+  pv.style.cssText = e.stripe || !ok ? '' : `background:${e.hex};color:${fg(e.hex)}`;
+  pv.innerHTML = `<span>${label}</span>`;
+  el.querySelector('[data-colorf]').classList.toggle('dim', e.stripe);
+  el.querySelector('[data-act=save]').disabled = !ok || e.stale;
+  const d = el.querySelector('[data-act=del]'); if (d) d.disabled = e.stale;
+}
+
+function frameHTML(p, focus){
+  const s = cur();
+  const acct = s.none ? '' : `<div class="acct">user@example.com<br><small>${esc(s.dir)}${s.domain?` (${esc(s.domain)})`:''}</small></div>`;
+  const dock = focus ? `<div class="dock"><span>架空の状態</span><select data-sel aria-label="架空の状態">${Object.entries(SC).map(([k,v])=>`<option value="${k}" ${k===st.scen?'selected':''}>${v.label}</option>`).join('')}</select><button class="tb" data-act="theme">${themeLabel()}</button></div>` : '';
+  return `<div class="frame p-${p}">
+    ${bannerHTML(p)}
+    ${p==='D' && st.edit.D && !s.none ? `<div class="inline set-wrap">${formHTML('D')}</div>` : ''}
+    <div class="ph"><span class="logo">☰ Azure portal（模擬）</span><span class="search">リソース、サービス、ドキュメントの検索</span><span class="icons">🔔⚙?</span>${acct}</div>
+    <div class="pbody"><div class="nav"></div><div class="main"><h3>ホーム</h3>
+      <div class="tiles"><div class="tile">リソースグループ</div><div class="tile">仮想マシン</div><div class="tile">ストレージ</div><div class="tile">サブスクリプション</div></div>
+      ${s.none ? '<p class="noacct">アカウント欄が見つからないページ（例: サインイン途中）のため帯は表示されません。</p>' : ''}
+    </div></div>
+    ${settingsHTML(p)}${dock}
+  </div>`;
+}
+
+function render(){
+  const d = cur().domain || null;
+  for (const e of Object.values(st.edit)) if (e.domain !== d) e.stale = true; // 一度変われば開き直しまで無効
+  document.body.classList.toggle('focus', !!st.view);
+  document.getElementById('seg').innerHTML = Object.entries(SC).map(([k,v]) =>
+    `<button data-act="scen" data-v="${k}" aria-pressed="${k===st.scen}">${v.label}</button>`).join('');
+  document.getElementById('themeBtn').textContent = themeLabel();
+  if (st.view) {
+    document.getElementById('focus').innerHTML = frameHTML(st.view, true) + `<button class="back" data-act="back" title="比較に戻る (Esc)">← 戻る</button>`;
+    document.getElementById('grid').innerHTML = '';
+  } else {
+    document.getElementById('focus').innerHTML = '';
+    document.getElementById('grid').innerHTML = PLANS.map(P => `<section class="card">
+      <div class="card-h"><h2>${P.name}</h2><span class="spec">${P.spec}</span><button class="go" data-act="focus" data-plan="${P.id}">この案を試す ⤢</button></div>
+      ${frameHTML(P.id,false)}
+      <div class="pc"><div><b>長所</b><ul>${P.pros.map(x=>`<li>${x}</li>`).join('')}</ul></div><div><b>短所</b><ul>${P.cons.map(x=>`<li>${x}</li>`).join('')}</ul></div></div>
+    </section>`).join('');
+  }
+  Object.keys(st.edit).forEach(refresh);
+}
+
+function isDark(){
+  const t = document.documentElement.dataset.theme;
+  return t ? t==='dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+}
+const themeLabel = () => isDark() ? '☀ ライトにする' : '☾ ダークにする';
+
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-act]'); if (!b || b.disabled) return;
+  const p = b.dataset.plan, v = b.dataset.v, e = st.edit[p];
+  switch (b.dataset.act) {
+    case 'scen': st.scen = v; break;
+    case 'theme': document.documentElement.dataset.theme = isDark() ? 'light' : 'dark'; break;
+    case 'reset': store = INIT(); st.edit = {}; break;
+    case 'focus': st.view = p; break;
+    case 'back': st.view = null; break;
+    case 'open': {
+      const d = cur().domain; if (!d) return;
+      const r = store[d] || {name:'',color:'#1565C0',stripe:false};
+      st.edit[p] = {domain:d, name:r.name, color:r.color, hex:r.color, stripe:r.stripe, stale:false};
+      break;
+    }
+    case 'preset': Object.assign(e, {color:v, hex:v, stripe:false}); break;
+    case 'save':
+      if (e.stale || e.domain !== cur().domain || !HEX.test(e.hex)) return; // 保存直前にも照合
+      store[e.domain] = {name:e.name.trim(), color:e.hex.toUpperCase(), stripe:e.stripe};
+      delete st.edit[p]; break;
+    case 'del':
+      if (e.stale || e.domain !== cur().domain) return;
+      delete store[e.domain]; delete st.edit[p]; break;
+    case 'close': delete st.edit[p]; break;
+    default: return;
+  }
+  render();
+});
+document.addEventListener('input', ev => {
+  const t = ev.target, p = t.dataset.plan, e = st.edit[p]; if (!e) return;
+  if (t.dataset.in==='name') e.name = t.value;
+  if (t.dataset.in==='picker') { e.color = e.hex = t.value.toUpperCase(); t.closest('.crow').querySelector('[data-in=hex]').value = e.hex; }
+  if (t.dataset.in==='hex') { e.hex = t.value.trim(); if (HEX.test(e.hex)) { e.color = e.hex; t.closest('.crow').querySelector('[data-in=picker]').value = e.hex.toLowerCase(); } }
+  if (t.dataset.in==='stripe') e.stripe = t.checked;
+  refresh(p);
+});
+document.addEventListener('change', ev => { if (ev.target.matches('[data-sel]')) { st.scen = ev.target.value; render(); } });
+document.addEventListener('keydown', ev => { if (ev.key==='Escape' && st.view) { st.view = null; render(); } });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+
+// self-check: コントラスト判定と未確認時に色を引かないこと
+console.assert(fg('#F9A825')==='#000' && fg('#C62828')==='#fff', 'fg');
+render();
+</script>
+</body>
+</html>
