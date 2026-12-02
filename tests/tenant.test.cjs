@@ -4,16 +4,21 @@ const fs = require('node:fs');
 const tenant = require('./fixture.cjs');
 
 const header = {};
-function node(innerText, options = {}) {
+function node(innerText, {kind = 'tenant', hidden = false, hasHeader = true, label = 'Account: Test'} = {}) {
+  const className = 'fxs-avatarmenu-' + kind;
+  const parent = {ariaLabel: label};
   return {
-    innerText,
-    closest(selector) { return selector.includes('fxs-topbar') ? header : options.hidden ? {} : null; },
-    contains(other) { return options.child === other; },
-    getClientRects() { return options.detached ? [] : [1]; }
+    className, innerText, parent,
+    matches(selector) { return selector === '.' + className; },
+    closest(selector) { return selector.includes('fxs-topbar') ? (hasHeader ? header : null) : hidden ? {} : null; },
+    getClientRects() { return [1]; }
   };
 }
 function read(...nodes) {
-  global.document = {querySelectorAll: () => nodes};
+  global.document = {querySelectorAll: selector => {
+    const selectors = selector.split(',').map(s => s.trim());
+    return nodes.filter(el => selectors.some(s => el.matches(s)));
+  }};
   global.getComputedStyle = () => ({visibility:'visible'});
   return tenant.read();
 }
@@ -21,27 +26,30 @@ afterAll(() => { delete global.document; delete global.getComputedStyle; });
 
 test('nothing is mounted when there is no visible account', () => {
   assert.equal(read(), null);
-  assert.equal(read(node('Directory: A (a.example.com)', {hidden:true})), null);
+  assert.equal(read(node('A (a.example.com)', {hidden:true})), null);
+  assert.equal(read(node('A (a.example.com)', {kind:'unrelated'})), null);
 });
-test('explicit EN and JA account fields return directory domain, never email', () => {
-  const a = read(node('user@other.example.com\nCurrent directory: Team One (A.Example.com)'));
-  const b = read(node('ディレクトリ：本番部門\nプライマリ ドメイン：corp.example.com'));
+test('dedicated tenant field works with Account: Test and without a known header', () => {
+  const username = node('user@other.example.com',{kind:'username'});
+  const account = node('Team One (A.Example.com)',{hasHeader:false});
+  const a = read(username, account);
+  const b = read(node('本番部門（corp.example.com）'));
+  assert.equal(a.header, null);
+  assert.equal(a.account, account);
   assert.equal(a.domain, 'a.example.com'); assert.equal(a.name, 'Team One');
   assert.equal(b.domain, 'corp.example.com'); assert.equal(b.name, '本番部門');
 });
-test('naked strings, stale hidden accounts and ambiguous or invalid evidence cannot select a color', () => {
-  assert.equal(read(node('Jane\njane@prod.example.com\nprod.example.com')).domain, null);
-  assert.equal(read(node('Directory: A (a.example.com)\nPrimary domain: b.example.com')).domain, null);
-  assert.equal(read(node('Directory: fake (jane@a.example.com)')).domain, null);
-  assert.equal(read(node('Directory: A (a.example.com)'), node('Directory: B (b.example.com)')).domain, null);
-  assert.equal(read(node('Directory: A (a.example.com)', {hidden:true}), node('Loading…')).domain, null);
-});
-test('nested matching account elements are one account', () => {
-  const child = node('Account');
-  assert.equal(read(node('Directory: A (a.example.com)', {child}), child).domain, 'a.example.com');
+test('unverified, hidden and conflicting directory evidence cannot select a color', () => {
+  assert.equal(read(node('user@prod.example.com',{kind:'username'})).domain, null);
+  assert.equal(read(node('prod.example.com')).domain, null);
+  assert.equal(read(node('fake (jane@a.example.com)')).domain, null);
+  assert.equal(read(node('A (a.example.com) B (b.example.com)')).domain, null);
+  assert.equal(read(node('A (a.example.com)'), node('B (b.example.com)')).domain, null);
+  assert.equal(read(node('A (a.example.com)', {hidden:true}), node('Loading…')).domain, null);
+  assert.equal(read(node('A (a.example.com)', {hidden:true}), node('B (b.example.com)')).domain, 'b.example.com');
 });
 test('an edit is bound to an observed account and directory, not its display name', () => {
-  const original = read(node('Directory: A (a.example.com)'));
+  const original = read(node('A (a.example.com)'));
   assert.ok(tenant.same(original,{...original, name:'Renamed'}));
   assert.equal(tenant.same(original,{...original,domain:'b.example.com'}),false);
   assert.equal(tenant.same(original,{...original,account:{}}),false);

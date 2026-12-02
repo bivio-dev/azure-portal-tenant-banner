@@ -18,6 +18,7 @@ function createFixture({getPrefs} = {}) {
     });
     return made.get(key);
   }
+  const body={firstChild:null, prepend(el){el.isConnected=true;el.nextSibling=null;this.firstChild=el;}};
   const header={style:{},before(el){el.isConnected=true;el.nextSibling=this;}};
   const a={header,account:{},domain:'a.example.com',name:'A'}, b={...a,domain:'b.example.com',name:'B'};
   let live=a;
@@ -28,7 +29,7 @@ function createFixture({getPrefs} = {}) {
     CSSStyleSheet: class {replaceSync(){}}, getComputedStyle:()=>({position:'static'}),
     MutationObserver:class {observe(){}}, ResizeObserver:class {observe(){}},
     window:{addEventListener:(event,fn)=>{windows[event]=fn;}},
-    document:{documentElement:{},createElement:tag=>tag==='div'?element('host'):{
+    document:{body,documentElement:{},createElement:tag=>tag==='div'?element('host'):{
       classList:{add(){}},style:{},dataset:{},setAttribute(k,v){this[k]=v;},
       addEventListener(_key,fn){this.click=fn; element('swatch'+this.title).choose=fn;}
     },addEventListener(){}},
@@ -39,8 +40,9 @@ function createFixture({getPrefs} = {}) {
     }}}
   };
   vm.runInNewContext(fs.readFileSync(path.join(base,'banner.js'),'utf8'),sandbox);
-  return {a,b,store,writes,attrs,element,press:key=>listeners.get(key+'click')(),
-    changeDirectory(next) {live=next; windows.hashchange();}};
+  return {a,b,body,store,writes,attrs,element,press:key=>listeners.get(key+'click')(),
+    changeDirectory(next) {live=next; windows.hashchange();},
+    changeScope(hash) {sandbox.location.href='https://portal.azure.com/'+hash; windows.hashchange();}};
 }
 const flush = () => new Promise(setImmediate);
 
@@ -86,4 +88,41 @@ test('late local settings from A cannot revive A color after the same account mo
   assert.equal(element('.alias').textContent,'');
   changeDirectory(a);
   assert.equal(element('.bar').style.backgroundColor,'#C62828');
+});
+
+test('fallback shows a verified directory without a known header and turns gray as soon as it is unknown', async () => {
+  const {a,b,body,element,press,changeDirectory,writes}=createFixture({
+    getPrefs:async()=>({[tenant.key+'a.example.com']:{name:'A production',style:'#C62828'}})
+  });
+  await flush();
+  changeDirectory({...a,header:null});
+  assert.equal(body.firstChild,element('host'));
+  assert.equal(element('.readout code').textContent,a.domain);
+  assert.equal(element('.bar').style.backgroundColor,'#C62828');
+  press('.manage');
+  changeDirectory({...a,header:null,domain:null});
+  assert.equal(element('.badge').textContent,'？ 未確認');
+  assert.equal(element('.bar').style.backgroundColor,'');
+  assert.ok(element('.save').disabled && element('.remove').disabled);
+  press('.save'); press('.remove');
+  assert.deepEqual(writes,[]);
+  changeDirectory(b);
+  assert.equal(element('host').nextSibling,b.header);
+  assert.equal(element('.readout code').textContent,b.domain);
+  assert.equal(element('.bar').style.backgroundColor,'');
+});
+
+test('a directory navigation grays out the old DOM even before it is replaced', async () => {
+  const {a,b,element,changeScope,changeDirectory}=createFixture({
+    getPrefs:async()=>({[tenant.key+'a.example.com']:{name:'A production',style:'#C62828'}})
+  });
+  await flush();
+  assert.equal(element('.bar').style.backgroundColor,'#C62828');
+  changeScope('#@b.example.com/home');
+  assert.equal(element('.badge').textContent,'？ 未確認');
+  assert.equal(element('.bar').style.backgroundColor,'');
+  changeDirectory(b);
+  assert.equal(element('.readout code').textContent,b.domain);
+  assert.notEqual(element('.readout code').textContent,a.domain);
+  assert.equal(element('.bar').style.backgroundColor,'');
 });

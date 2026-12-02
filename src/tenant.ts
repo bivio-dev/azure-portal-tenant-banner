@@ -2,7 +2,7 @@
 // another directory's switch option, or a previously registered preference.
 type PresetStyle = 'stripe' | `#${string}`;
 type TenantPreference = {name:string; style:PresetStyle};
-type ContextFields = {header:HTMLElement; account:HTMLElement; name:string};
+type ContextFields = {header:HTMLElement | null; account:HTMLElement; name:string};
 type VerifiedContext = ContextFields & {domain:string};
 type UnknownContext = ContextFields & {domain:null};
 type TenantContext = VerifiedContext | UnknownContext;
@@ -15,7 +15,8 @@ const AzureTenantBanner = (() => {
     ['赤','#C62828'], ['橙','#E65100'], ['黄','#F9A825'],
     ['緑','#2E7D32'], ['青','#1565C0'], ['紫','#6A1B9A'], ['黄黒縞','stripe']
   ];
-  const accountSelector = '.fxs-avatar, button[aria-label="Account" i], button[aria-label="Account manager" i], button[aria-label="アカウント"], button[aria-label="アカウント マネージャー"]';
+  const tenantSelector = '.fxs-avatarmenu-tenant';
+  const accountSelector = tenantSelector + ', .fxs-avatarmenu-username';
   const headerSelector = '.fxs-topbar, header, [role="banner"]';
 
   function domain(value: string | null | undefined): string | null {
@@ -27,30 +28,20 @@ const AzureTenantBanner = (() => {
       getComputedStyle(el).visibility === 'visible';
   }
   function read(): TenantContext | null {
-    const accounts = [...document.querySelectorAll<HTMLElement>(accountSelector)]
-      .filter(el => visible(el) && el.closest(headerSelector));
-    const roots = accounts.filter(el => !accounts.some(other => other !== el && other.contains(el)));
-    if (!roots.length) return null;
-    const account = roots[0];
+    const accounts = [...document.querySelectorAll<HTMLElement>(accountSelector)].filter(visible);
+    const tenants = accounts.filter(el => el.matches(tenantSelector));
+    const account = tenants[0] ?? accounts[0];
+    if (!account) return null;
     const header = account.closest<HTMLElement>(headerSelector);
-    if (!header) return null;
-    if (roots.length !== 1) return {header, account, name:'', domain:null};
-    const lines = account.innerText.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
-    const names = new Set<string>(), domains = new Set<string>();
-    let malformed = false;
-    for (const line of lines) {
-      const n = line.match(/^(?:current directory|directory|現在のディレクトリ|ディレクトリ)\s*[:：]\s*(.+)$/i);
-      const d = line.match(/^(?:directory domain|primary domain|ディレクトリ ドメイン|プライマリ ドメイン|ドメイン)\s*[:：]\s*(.+)$/i);
-      if (n) {
-        const combined = n[1].match(/^(.+?)\s*[（(]([^()（）]+)[)）]$/);
-        names.add((combined?.[1] ?? n[1]).trim());
-        if (combined) { const v = domain(combined[2]); if (v) domains.add(v); else malformed = true; }
-      }
-      if (d) { const v = domain(d[1]); if (v) domains.add(v); else malformed = true; }
-    }
-    const fields = {header,account,name:names.size === 1 ? [...names][0] : ''};
-    return !malformed && names.size <= 1 && domains.size === 1
-      ? {...fields,domain:[...domains][0]} : {...fields,domain:null};
+    const unknown = {header, account, name:'', domain:null} as const;
+    if (tenants.length !== 1) return unknown;
+
+    // Only the dedicated directory field can verify a domain.
+    const text = account.innerText.trim();
+    const combined = text.match(/^([^()（）\r\n]+?)\s*(?:\(([^()（）]+)\)|（([^()（）]+)）)$/);
+    const verified = domain(combined?.[2] ?? combined?.[3]);
+    const name = combined?.[1].trim();
+    return verified && name ? {header, account, name, domain:verified} : unknown;
   }
   function valid(value: unknown): value is TenantPreference {
     if (!value || typeof value !== 'object' || !('name' in value) || !('style' in value)) return false;
@@ -66,5 +57,5 @@ const AzureTenantBanner = (() => {
       .reduce((total,v,i)=>total+v*[.2126,.7152,.0722][i],0);
     return l > .179 ? '#000' : '#fff';
   }
-  return {key, hex, presets, domain, read, valid, same, foreground};
+  return {key, hex, presets, domain, accountSelector, read, valid, same, foreground};
 })();

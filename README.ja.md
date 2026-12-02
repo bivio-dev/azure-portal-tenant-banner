@@ -67,10 +67,10 @@ Chrome の制約に合わせ、ストア用ビルドではプレリリース接�
 bun install --frozen-lockfile
 bun run typecheck
 bun run test
-RELEASE_TAG=v0.0.1 bun run package
+RELEASE_TAG=v0.0.2 bun run package
 ```
 
-ZIP は `artifacts/azure-portal-tenant-banner-v0.0.1.zip`。入力はビルド済みの
+ZIP は `artifacts/azure-portal-tenant-banner-v0.0.2.zip`。入力はビルド済みの
 `manifest.json`、`tenant.js`、`banner.js` とルートの `LICENSE`。マニフェストとライセンスは ZIP のルートに入る。
 拡張に配布ファイルを追加するときは `scripts/package.ts` の一覧も更新する。
 

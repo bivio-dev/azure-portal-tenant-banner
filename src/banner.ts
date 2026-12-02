@@ -114,7 +114,11 @@
     if (!current) {
       host.remove(); shiftHeader(null); return;
     }
-    if (host.nextSibling !== current.header) current.header.before(host);
+    if (current.header) {
+      if (host.nextSibling !== current.header) current.header.before(host);
+    } else if (document.body.firstChild !== host) {
+      document.body.prepend(host);
+    }
     const pref = setting(current);
     bar.classList.toggle('stripe', pref?.style === 'stripe');
     bar.style.backgroundColor = pref && pref.style !== 'stripe' ? pref.style : '';
@@ -239,14 +243,20 @@
 
   window.addEventListener('hashchange', transition);
   window.addEventListener('popstate', transition);
+  const hasAccount = (node: Node) => node instanceof Element &&
+    (node.matches(tenant.accountSelector) || node.querySelector(tenant.accountSelector) !== null);
   const observer = new MutationObserver(records => {
     if (location.href !== observedURL.href) { transition(); return; }
     const context = current;
-    if (!context || records.some(r =>
-      context.account.contains(r.target) || Array.from(r.addedNodes).some(n => n !== host && n.nodeType === 1) ||
-      !context.account.isConnected || (r.type === 'attributes' && r.target.contains(context.account)))) schedule();
+    if (!context || !context.account.isConnected || records.some(r =>
+      context.account.contains(r.target) ||
+      [...r.addedNodes].some(n => n !== host && n.nodeType === 1) ||
+      [...r.removedNodes].some(hasAccount) ||
+      (r.type === 'attributes' && (r.target.contains(context.account) || hasAccount(r.target) ||
+        (r.attributeName === 'class' && /(?:^|\s)fxs-avatarmenu-(?:tenant|username)(?:\s|$)/.test(r.oldValue ?? ''))))
+    )) schedule();
   });
-  observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true,
+  observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true,attributeOldValue:true,
     attributes:true,attributeFilter:['aria-label','aria-hidden','hidden','inert','class','style']});
   new ResizeObserver(() => {
     if (shifted && shifted.el.style.top === shifted.applied) {
