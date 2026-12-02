@@ -1,42 +1,54 @@
 # Azure Portal Tenant Banner
 
-Azure Portalで現在のディレクトリを見間違えないためのChrome拡張。操作を制限するものではありません。
+**English** | [日本語](README.ja.md)
 
-## 現段階
-デザインは C（ドメイン照合）を採用。黄黒縞はプリセットの一つ、設定は登録／管理ボタンの直下。初期実装はローカルのみ。実 Portal でのアカウント欄・切り替え・ヘッダー配置は未検証です。
+A Chrome extension that adds a banner above the Azure Portal header so you can tell which directory you are working in. It does not block or authorize any Azure operations.
 
-## Mac mini 開発準備
-- Git（ローカル、リモート未設定）、Bun 1.4.4（`packageManager` と `bun.lock` を参照）
-- Chrome Manifest V3。コンテンツスクリプトは `https://portal.azure.com/*` のみに適用し、設定は `chrome.storage.local` を使用。Web 側の実行時依存なし。
-- ソースは `src/` の TypeScript（strict）。開発用の直接依存は TypeScript と Chrome API の型定義のみ。バンドラーなし。
-- 初回は `bun install --frozen-lockfile`。型検査は `bun run typecheck`、ビルドと架空のアカウント欄を使った検証は `bun run test`。テストを走らせずビルドだけするなら `bun run build`。
+## Status
 
-## ローカル試用（実 Portal 検証用）
+The domain-first design is implemented locally. Yellow-and-black stripes are one of the presets, and settings open directly below the Register or Manage button. Account detection, directory switching, and header placement still need validation in the live Azure Portal.
 
-`bun run build` で `extension/` に JavaScript を出力してから、サインイン済みの専用 Chrome プロファイルで、拡張機能画面の「パッケージ化されていない拡張機能を読み込む」から `extension/` を指定し、Azure Portal を再読み込みする。通常・切り替え直後・設定を開いたまま切り替え、の各ケースを確認する。実画面に合わない表示は推測で色を出さない。初期版の読み取り対象は既知候補のアカウント要素内に明示された日英のディレクトリ／ドメイン欄のみ。
+## Development
 
-## デザイン確認
-`design/index.html` をChromeで開く。サーバーやAzureログインは不要。
+- Git and Bun 1.4.4. See `packageManager` and `bun.lock`.
+- Chrome Manifest V3. Content scripts run only on `https://portal.azure.com/*`. Preferences use `chrome.storage.local`. There are no runtime dependencies.
+- The source in `src/` uses strict TypeScript. The only direct development dependencies are TypeScript and Chrome API type definitions. There is no bundler.
 
-## 受け入れ条件（仕様案）
-- Azure標準ヘッダーより上にディレクトリ名とドメインを表示し、登録済みなら任意表示名も併記する。管理は帯右側から開く。
-- 未登録はグレー。ドメインが未確認ならグレーの「未確認」とし、以前の色を使わず登録不可。アカウント欄が見つからないページでは帯を出さない。
-- 設定は表示名、プリセット色、カラーピッカー、HEX、黄黒縞。削除後はグレー。
-- 管理を開いた時点のディレクトリドメインと保存・削除の直前の値が一致しなければ変更しない。開き直しを案内する。
-- 設定はChromeプロファイル内だけ。同期、通信、認証トークン、Cookie、Azure APIは使わない。操作自体の制限とサブスクリプション別の色分けは対象外。
+```sh
+bun install --frozen-lockfile
+bun run typecheck
+bun run test
+```
 
-最初の実機確認は、Azure Portalの通常画面とディレクトリ切り替え直後で、アカウント欄から現在のドメインを安定して判別できるか。判別できないときは推測で色を付けない。
+`bun run test` builds the extension and runs tests with simulated account areas. To build without running tests, use `bun run build`.
 
-参考: [Chromeのコンテンツスクリプト](https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts) · [Chrome Storage API](https://developer.chrome.com/docs/extensions/reference/api/storage)
+## Try it locally
 
-## 開発エージェント用の Skills
+Run `bun run build` to emit JavaScript into `extension/`. In a dedicated Chrome profile signed in to Azure, open the Extensions page, choose **Load unpacked**, select `extension/`, and reload the Portal. Test the regular view, the moment immediately after switching directories, and a directory switch with settings open.
 
-Google 公式の [Modern Web Guidance](https://github.com/GoogleChrome/modern-web-guidance) から
-`chrome-extensions` と `modern-web-guidance` をプロジェクトにだけ導入する。
-Codex と GitHub Copilot は `.agents/skills/` の同じファイルを読み、Claude Code はプロジェクト内のリンクを使う。
-Chrome 拡張の実行・ビルドには含めない。Git には `skills-lock.json` の配布元と内容ハッシュのみを記録する。
+The current implementation reads only explicit English and Japanese directory or domain fields within supported account areas. If the domain cannot be verified, it does not guess or reuse the previous directory's color.
 
-次のコマンドはプロジェクトルートで実行する（`--global` は付けない）。
+## Design preview
+
+Open `design/index.html` in Chrome. No server or Azure sign-in is required.
+
+## Expected behavior
+
+- Show the directory name and domain above the standard Portal header. If configured, also show the custom label. Open settings from the right end of the banner.
+- Use gray for unregistered directories. If the domain is unverified, show a gray unverified state without reusing any previous color, and disable registration. Hide the banner when no account area is detected.
+- Configure a custom label, a color preset, a color picker, a hex value, or yellow-and-black stripes. Deleting an entry returns the banner to gray.
+- Before saving or deleting, recheck the directory domain. If it no longer matches the one observed when settings opened, block the change and prompt the user to reopen settings.
+- Preferences stay in the Chrome profile. The extension does not sync or transmit them, read authentication tokens or cookies, or call Azure APIs. It does not restrict operations or distinguish subscriptions within a directory.
+
+Live testing should first establish that the account area identifies the current domain reliably both during ordinary use and immediately after switching directories.
+
+References: [Chrome content scripts](https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts) · [Chrome Storage API](https://developer.chrome.com/docs/extensions/reference/api/storage)
+
+## Skills for coding agents
+
+Install `chrome-extensions` and `modern-web-guidance` from Google's [Modern Web Guidance](https://github.com/GoogleChrome/modern-web-guidance) in this project only. Codex and GitHub Copilot share the files in `.agents/skills/`; Claude Code uses project-local links. The skills are not needed to build or run the extension. Git tracks their source and content hashes in `skills-lock.json`, not the installed files.
+
+Run the following from the project root without `--global`:
 
 ```sh
 DISABLE_TELEMETRY=1 bunx skills add https://github.com/GoogleChrome/modern-web-guidance \
@@ -46,14 +58,11 @@ DISABLE_TELEMETRY=1 bunx skills list
 DISABLE_TELEMETRY=1 bunx skills update --project chrome-extensions modern-web-guidance --yes
 ```
 
-CLI の取得先に接続できずキャッシュがある場合は `bunx --no-install skills` を使える。
-更新時は `skills-lock.json` の差分を確認する。
+If the CLI registry is unavailable and the CLI is cached, use `bunx --no-install skills`. Review changes to `skills-lock.json` after an update.
 
-## Chrome Web Store 用 ZIP
+## Chrome Web Store ZIP
 
-バージョンの正本は `extension/manifest.json` の `version`。SemVer の
-`MAJOR.MINOR.PATCH` を使い、初回は `0.0.1`、Git タグは `v0.0.1`。
-Chrome の制約に合わせ、ストア用ビルドではプレリリース接尾辞を使わず、タグとマニフェストの不一致はエラーにする。
+The `version` in `extension/manifest.json` is the source of truth. Use the SemVer `MAJOR.MINOR.PATCH` format: the first version is `0.0.1` and its Git tag is `v0.0.1`. Store builds do not accept prerelease suffixes. A tag that does not match the manifest version fails the build.
 
 ```sh
 bun install --frozen-lockfile
@@ -62,15 +71,10 @@ bun run test
 RELEASE_TAG=v0.0.1 bun run package
 ```
 
-ZIP は `artifacts/azure-portal-tenant-banner-v0.0.1.zip`。入力はビルド済みの
-`manifest.json`、`tenant.js`、`banner.js` とルートの `LICENSE`。マニフェストとライセンスは ZIP のルートに入る。
-拡張に配布ファイルを追加するときは `scripts/package.ts` の一覧も更新する。
+The result is `artifacts/azure-portal-tenant-banner-v0.0.1.zip`. It contains `manifest.json`, `tenant.js`, `banner.js`, and `LICENSE` at the archive root. If the extension needs more files, update the allowlist in `scripts/package.ts`.
 
-GitHub Actions の **Build Chrome extension package** は手動で起動するか、
-`v*` タグの push で起動する。型チェック、ビルド、テスト、ZIP 作成が成功したら、
-実行結果の Artifacts からその ZIP を直接ダウンロードできる。
-ワークフローはストアへのアップロード、審査提出、公開をしない。
+Run **Build Chrome extension package** manually in GitHub Actions or push a `v*` tag to trigger it. After type checks, build, tests, and packaging pass, download the ZIP directly from the run's **Artifacts** section. The workflow does not upload to the store, submit for review, or publish.
 
-## ライセンス
+## License
 
-[MIT](LICENSE)。[SPDXのMIT原文](https://spdx.org/licenses/MIT.html)の年・著作権者欄のみを置き換えています。
+[MIT](LICENSE). Only the year and copyright holder differ from the [SPDX MIT text](https://spdx.org/licenses/MIT.html).
