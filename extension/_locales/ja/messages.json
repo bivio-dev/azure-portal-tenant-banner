@@ -217,5 +217,8 @@
   },
   "colorStripe": {
     "message": "黄黒縞"
+  },
+  "moreActions": {
+    "message": "ディレクトリの操作"
   }
 }

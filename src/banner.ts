@@ -51,14 +51,24 @@
       background:color-mix(in srgb,currentColor 14%,transparent); box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 40%,transparent); }
     .control { justify-self:end; display:flex; align-items:center; gap:6px; }
     .slot { position:relative; display:flex; align-items:center; }
-    .manage,.admin { display:inline-flex; align-items:center; gap:6px; min-height:28px; padding:0 10px; border-radius:4px; color:inherit;
+    .manage,.admin,.more { display:inline-flex; align-items:center; gap:6px; min-height:28px; padding:0 10px; border-radius:4px; color:inherit;
       font-weight:600; white-space:nowrap; border:1px solid color-mix(in srgb,currentColor 50%,transparent);
       background:color-mix(in srgb,currentColor 10%,transparent); }
-    :is(.manage,.admin):hover:not(:disabled) { background:color-mix(in srgb,currentColor 20%,transparent); }
-    :is(.manage,.admin):disabled { opacity:.6; }
+    :is(.manage,.admin,.more):hover:not(:disabled) { background:color-mix(in srgb,currentColor 20%,transparent); }
+    :is(.manage,.admin,.more):disabled { opacity:.6; }
+    /* Narrow layouts fold Register/Settings and Manage into one three-dot menu button. */
+    .more { display:none; padding:0 6px; } .dots { fill:currentColor; stroke:none; }
+    .more-menu { position:absolute; inset-inline-end:6px; top:calc(100% + 6px); z-index:2; min-width:12em; padding:4px; display:grid;
+      background:var(--surface); color:var(--text); border:1px solid var(--stroke); border-radius:8px; font:13px/1.4 var(--font);
+      box-shadow:0 8px 16px rgb(0 0 0 / .14),0 0 2px rgb(0 0 0 / .12); }
+    .more-menu button { min-height:32px; padding:0 12px; border:0; border-radius:4px; background:transparent; color:inherit; text-align:start; }
+    .more-menu button:is(:hover,:focus-visible):not(:disabled) { background:var(--subtle); }
+    .more-menu button:disabled { opacity:.45; }
+    .more-menu :focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+    .admin-panel:focus { outline:none; }
     .bar.stripe .readout { background:#facc15; color:#111; padding:2px 8px; border-radius:4px; }
     .bar.stripe .alias { background:#facc15; color:#111; }
-    .bar.stripe :is(.badge,.manage,.admin) { background:#facc15; color:#111; border-color:#111; }
+    .bar.stripe :is(.badge,.manage,.admin,.more) { background:#facc15; color:#111; border-color:#111; }
 
     .popover { position:absolute; inset-inline-end:0; top:calc(100% + 6px); z-index:1; width:min(360px,calc(100vw - 16px));
       max-height:calc(100dvh - 56px); overflow:auto; padding:16px; display:grid; gap:12px; text-align:start;
@@ -67,7 +77,7 @@
     /* Manager: a transparent frame spans from just under its button to 8px above the viewport bottom; the card inside
        takes its content height up to that frame, and only the list scrolls. If even the fixed parts do not fit
        (very short or zoomed viewport), the whole card scrolls so no control becomes unreachable. */
-    .admin { anchor-name:--tenant-admin; }
+    .admin,.more { anchor-name:--tenant-admin; } /* only the rendered one anchors the panel */
     .admin-frame { position:fixed; z-index:1; inset-inline-end:8px; bottom:8px; width:min(520px,calc(100vw - 16px));
       top:46px; top:calc(anchor(--tenant-admin bottom) + 6px); display:flex; flex-direction:column; pointer-events:none; }
     .admin-frame:has(> .admin-panel[hidden]) { display:none; }
@@ -119,13 +129,15 @@
     /* A long bulk target list scrolls inside its own few lines instead of pushing the tenant list away. */
     .editor-target { background:transparent; padding:0; font-weight:600; font-size:13px; max-height:4.2em; overflow:auto; }
 
+    @media (max-width:767px) {
+      .manage,.admin { display:none; } .more { display:inline-flex; }
+      .control,.slot { position:static; }
+      .popover,.admin-frame { inset-inline-end:6px; }
+    }
     @media (max-width:480px) {
       .bar { column-gap:6px; padding-inline:6px; }
       .lead,.readout span { display:none; }
       .readout code { font-size:13px; }
-      .control,.slot { position:static; }
-      .popover,.admin-frame { inset-inline-end:6px; }
-      :is(.manage,.admin) { padding-inline:8px; gap:4px; } .admin .icon { display:none; }
     }
   `);
   shadow.adoptedStyleSheets = [sheet];
@@ -159,7 +171,7 @@
       </div>
       <div class="slot">
         <button class="admin" type="button" aria-expanded="false" aria-controls="azure-tenant-admin">${icon('<path d="M6 4.5h7.5M6 8h7.5M6 11.5h7.5"/><circle cx="3" cy="4.5" r=".7"/><circle cx="3" cy="8" r=".7"/><circle cx="3" cy="11.5" r=".7"/>')}${h('manage')}</button>
-        <div class="admin-frame"><section class="popover admin-panel" id="azure-tenant-admin" role="region" aria-label="${h('managerTitle')}" hidden>
+        <div class="admin-frame"><section class="popover admin-panel" id="azure-tenant-admin" role="region" aria-label="${h('managerTitle')}" tabindex="-1" hidden>
           <div class="head">${icon('<path d="M6 4.5h7.5M6 8h7.5M6 11.5h7.5"/><circle cx="3" cy="4.5" r=".7"/><circle cx="3" cy="8" r=".7"/><circle cx="3" cy="11.5" r=".7"/>')}
             <h2>${h('managerTitle')}</h2></div>
           <p class="note">${h('managerNote')}</p>
@@ -174,6 +186,13 @@
           </div>
           <div class="actions"><button class="admin-close push" type="button">${h('close')}</button></div>
         </section></div>
+      </div>
+      <div class="slot">
+        <button class="more" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="azure-tenant-more" aria-label="${h('moreActions')}" title="${h('moreActions')}">${icon('<circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/>','dots')}</button>
+        <div class="more-menu" id="azure-tenant-more" role="menu" aria-label="${h('moreActions')}" hidden>
+          <button class="more-manage" type="button" role="menuitem" tabindex="-1">${h('register')}</button>
+          <button class="more-admin" type="button" role="menuitem" tabindex="-1">${h('manage')}</button>
+        </div>
       </div>
     </div>
   </div>`;
@@ -191,6 +210,8 @@
   const editorTarget = find('.editor-target'), adminNameField = find('.admin-name-field'), adminName = find<HTMLInputElement>('.admin-name');
   const adminSave = find<HTMLButtonElement>('.admin-save'), adminRemove = find<HTMLButtonElement>('.admin-remove');
   const adminCancel = find<HTMLButtonElement>('.admin-cancel'), adminMessage = find('.admin-message');
+  const more = find<HTMLButtonElement>('.more'), moreMenu = find('.more-menu');
+  const moreManage = find<HTMLButtonElement>('.more-manage'), moreAdmin = find<HTMLButtonElement>('.more-admin');
   const STALE = t('stale'), CONFLICT = t('conflict'), INVALID = t('invalidHex');
 
   // base: fingerprint (tenant.sig) of the stored value when the panel opened; writes require storage to still match it.
@@ -258,16 +279,28 @@
     error.textContent = edit.note || (edit.stale ? STALE : changed ? CONFLICT : valid ? '' : INVALID);
     error.hidden = !error.textContent;
   }
+  // Focus returns to whichever trigger is rendered: the individual button when wide, the three-dot button when narrow.
+  const rendered = (el: HTMLElement) => el.getClientRects().length > 0;
+  function refocus(button: HTMLButtonElement) {
+    const target = rendered(button) ? button : more;
+    if (!target.disabled && host.isConnected) target.focus();
+  }
   function close(restoreFocus = true) {
     if (!edit) return;
     edit = null; panel.hidden = true; manage.setAttribute('aria-expanded', 'false');
-    if (restoreFocus && !manage.disabled && host.isConnected) manage.focus();
+    if (restoreFocus) refocus(manage);
   }
   function closeAdmin(restoreFocus = true) {
     if (!admin) return;
     admin = null; rows.clear(); list.replaceChildren();
     adminPanel.hidden = true; adminButton.setAttribute('aria-expanded', 'false');
-    if (restoreFocus && !adminButton.disabled && host.isConnected) adminButton.focus();
+    if (restoreFocus) refocus(adminButton);
+  }
+  function closeMore(restoreFocus = false) {
+    if (moreMenu.hidden) return;
+    const hadFocus = moreMenu.contains(shadow.activeElement);
+    moreMenu.hidden = true; more.setAttribute('aria-expanded', 'false');
+    if (restoreFocus || hadFocus) refocus(manage);
   }
 
   function paint(chip: HTMLElement, value: string | undefined) {
@@ -363,7 +396,10 @@
     manageLabel.textContent = pref ? t('settings') : t('register');
     // SVG elements have no .hidden property; toggle the attribute.
     plusIcon.toggleAttribute('hidden', !!pref); settingsIcon.toggleAttribute('hidden', !pref);
-    manage.disabled = adminButton.disabled = !current.domain || !storageReady;
+    manage.disabled = adminButton.disabled = moreManage.disabled = moreAdmin.disabled = more.disabled = !current.domain || !storageReady;
+    moreManage.textContent = manageLabel.textContent;
+    // The menu exists only in the narrow layout and only while its actions are available.
+    if (more.disabled || !rendered(more)) closeMore();
     manage.title = !current.domain ? t('registerBlocked') :
       storageFailed ? t('storageLoadFailed') : '';
     if (host.parentElement !== document.documentElement) document.documentElement.append(host);
@@ -380,6 +416,7 @@
   }
   function sync() {
     const next = read();
+    if (next?.account !== current?.account || next?.domain !== current?.domain) closeMore();
     if (edit && !tenant.same(edit.context,next)) edit.stale = true;
     if (admin && !tenant.same(admin.context,next)) admin.stale = true;
     current = next;
@@ -421,7 +458,26 @@
       selected:new Set(), target:null, style:'#1565C0', picked:false, stale:false, busy:false, note:'', done:''};
     adminStyle.show(admin.style); buildRows();
     adminPanel.hidden = false; adminButton.setAttribute('aria-expanded','true');
-    updateAdmin();
+    updateAdmin(); adminPanel.focus();
+  });
+  more.addEventListener('click', () => {
+    if (!moreMenu.hidden) { closeMore(true); return; }
+    close(false); closeAdmin(false);
+    moreMenu.hidden = false; more.setAttribute('aria-expanded', 'true');
+    moreManage.focus();
+  });
+  // Menu items reuse the existing buttons, so locks and save paths stay identical.
+  moreManage.addEventListener('click', () => { closeMore(); manage.click(); });
+  moreAdmin.addEventListener('click', () => { closeMore(); adminButton.click(); });
+  moreMenu.addEventListener('keydown', event => {
+    const key = (event as KeyboardEvent).key, items = [moreManage, moreAdmin].filter(item => !item.disabled);
+    if (key === 'Tab') { closeMore(); return; }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key) || !items.length) return;
+    event.preventDefault();
+    const at = items.indexOf(shadow.activeElement as HTMLButtonElement);
+    const next = key === 'Home' ? 0 : key === 'End' ? items.length - 1 :
+      (at + (key === 'ArrowDown' ? 1 : items.length - 1)) % items.length;
+    items[next].focus();
   });
   find('.admin-close').addEventListener('click', () => closeAdmin());
   adminCancel.addEventListener('click', () => {
@@ -430,11 +486,13 @@
   });
   adminName.addEventListener('input', () => updateAdmin());
   shadow.addEventListener('keydown', event => {
-    if ((event as KeyboardEvent).key !== 'Escape' || !(edit || admin)) return;
-    event.stopPropagation(); close(); closeAdmin();
+    if ((event as KeyboardEvent).key !== 'Escape' || !(edit || admin || !moreMenu.hidden)) return;
+    event.stopPropagation();
+    if (!moreMenu.hidden) { closeMore(true); return; }
+    close(); closeAdmin();
   });
   document.addEventListener('pointerdown', event => {
-    if (!event.composedPath().includes(host)) { close(false); closeAdmin(false); }
+    if (!event.composedPath().includes(host)) { close(false); closeAdmin(false); closeMore(); }
   }, true);
 
   // Single write path. Re-reads the exact keys, re-checks the tenant after the await, and refuses if any key no

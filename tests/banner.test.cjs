@@ -33,6 +33,9 @@ class El {
   getAttribute(k) { return this.attrs[k] ?? null; }
   toggleAttribute(k,on) { if (on) this.attrs[k]=''; else delete this.attrs[k]; }
   focus() {} remove() { this.isConnected=false; this.parentElement=null; }
+  contains(el) { return el === this || this.children.some(child => child.contains(el)); }
+  getClientRects() { return [1]; }
+  click() { if (!this.disabled) this.fire('click'); }
   getBoundingClientRect() { return {height:40}; }
 }
 
@@ -356,4 +359,41 @@ test('a resize alone re-reads the account area: wide → narrow (unverified) →
   assert.equal(f.element('host').isConnected, false, 'no account control, no banner');
   f.resize(f.a); await flush();
   assert.equal(f.element('host').isConnected, true, 'shown again when the account control returns');
+});
+
+test('a CSS-only show/hide of the same directory field keeps an open panel usable; a new value locks it', async () => {
+  const f=createFixture({seed:{[K('a.example.com')]:pref('A 本番','#C62828')}});
+  await flush();
+  f.press('.manage');
+  f.resize({...f.a}); await flush();   // same field element and domain, now rendered differently
+  assert.equal(f.element('.save').disabled, false);
+  assert.equal(f.element('.bar').style.backgroundColor, '#C62828');
+  f.resize({...f.a, domain:'b.example.com', name:'B'}); await flush();   // hidden field updated after a switch
+  assert.ok(f.element('.save').disabled && f.element('.remove').disabled);
+  assert.equal(f.element('.bar').style.backgroundColor, '', 'no old color for the new directory');
+  f.press('.save'); f.press('.remove'); await flush();
+  assert.deepEqual(f.writes, []);
+});
+
+test('the narrow three-dot menu mirrors the existing actions and their locks', async () => {
+  const f=createFixture({lang:'en', seed:{[K('a.example.com')]:pref('A','#C62828')}});
+  await flush();
+  assert.equal(f.element('.more-manage').textContent, 'Settings');
+  assert.match(f.shadow.innerHTML, /class="more"[^>]*aria-haspopup="menu"[^>]*aria-label="Directory actions"/);
+  f.press('.more');
+  assert.equal(f.element('.more-menu').hidden, false);
+  assert.equal(f.element('.more').getAttribute('aria-expanded'), 'true');
+  f.press('.more-manage');
+  assert.equal(f.element('.more-menu').hidden, true, 'choosing an item closes the menu');
+  assert.equal(f.element('.popover').hidden, false, 'and opens the existing settings panel');
+  f.press('.close'); f.press('.more'); f.press('.more-admin');
+  assert.equal(f.element('.admin-panel').hidden, false);
+  f.press('.admin-close'); f.press('.more');
+  f.changeDirectory(f.b);
+  assert.equal(f.element('.more-menu').hidden, true, 'switching to another directory closes the menu');
+  f.changeDirectory(f.a); f.press('.more');
+  f.changeDirectory({...f.a, name:'', domain:null});
+  assert.equal(f.element('.more-menu').hidden, true, 'an account change closes the menu');
+  assert.ok(f.element('.more').disabled && f.element('.more-manage').disabled && f.element('.more-admin').disabled);
+  assert.equal(f.element('.more-manage').textContent, 'Register');
 });

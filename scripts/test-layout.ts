@@ -113,7 +113,7 @@ frame.onload = async () => {
     // Few rows: card is content height; many rows: card reaches 8px above the bottom and only the list scrolls.
     function adminGeometry(label, many) {
       const card = rect(adminPanel), bottom = win.innerHeight - 8;
-      check(!adminPanel.hidden && card.top >= rect(admin).bottom && card.left >= 0 && card.right <= win.innerWidth + 0.5,
+      check(!adminPanel.hidden && card.top >= rect(rect(admin).height ? admin : root.querySelector('.more')).bottom && card.left >= 0 && card.right <= win.innerWidth + 0.5,
         label + ': manager must open under its button inside the viewport');
       if (many) check(Math.abs(card.bottom - bottom) <= 1 && list.scrollHeight > list.clientHeight + 1,
         label + ': many tenants must fill to the viewport bottom and scroll the list (card bottom=' + card.bottom + ')');
@@ -145,12 +145,12 @@ frame.onload = async () => {
       'banner and swatch must have the same 12px yellow/black stripes');
     manage.click();
     const box = panel.getBoundingClientRect();
-    check(!panel.hidden && box.top >= manage.getBoundingClientRect().bottom && box.left >= 0 && box.right <= frame.clientWidth,
+    check(!panel.hidden && box.top >= root.querySelector('.more').getBoundingClientRect().bottom && box.left >= 0 && box.right <= frame.clientWidth,
       'settings panel must open under its button and fit the narrow viewport');
     root.querySelector('.close').click();
     admin.click();
     const adminBox = adminPanel.getBoundingClientRect();
-    check(!adminPanel.hidden && adminBox.top >= admin.getBoundingClientRect().bottom && adminBox.left >= 0 && adminBox.right <= frame.clientWidth,
+    check(!adminPanel.hidden && adminBox.top >= root.querySelector('.more').getBoundingClientRect().bottom && adminBox.left >= 0 && adminBox.right <= frame.clientWidth,
       'manager panel must open under its button and fit the narrow viewport');
     const domains = [...root.querySelectorAll('.row-domain')];
     check(domains.map(el => el.textContent).join() === 'example.test,other.test' && domains.every(el => el.scrollWidth <= el.clientWidth),
@@ -186,33 +186,91 @@ frame.onload = async () => {
     check(closeBox.bottom <= rect(adminPanel).bottom + 0.5 && closeBox.top >= rect(adminPanel).top - 0.5, 'close must be reachable by scrolling');
     host.style.colorScheme = ''; root.querySelector('.admin-close').click();
 
-    // Responsive Portal: wide -> narrow -> wide with resize only (no DOM mutation).
+    // Responsive Portal (reported from real Azure): below 768px the account text is display:none but stays in the DOM
+    // inside the visible account button, and its text still changes when switching directories.
     const t = win.fixtureT, badge = root.querySelector('.badge'), manage2 = root.querySelector('.manage'), save = root.querySelector('.save');
-    const verified = () => bar.classList.contains('stripe') && !alias.hidden && alias.textContent === 'Staging' &&
-      badge.hidden && !manage2.disabled && !admin.disabled;
+    const more = root.querySelector('.more'), menu = root.querySelector('.more-menu');
+    const moreManage = root.querySelector('.more-manage'), moreAdmin = root.querySelector('.more-admin');
+    const shown = el => el.getClientRects().length > 0, code = () => root.querySelector('.readout code').textContent;
+    const key = (el, k) => el.dispatchEvent(new KeyboardEvent('keydown', {key:k, bubbles:true, composed:true}));
+    const verified = () => host.isConnected && bar.classList.contains('stripe') && !alias.hidden && alias.textContent === 'Staging' &&
+      code() === 'example.test' && badge.hidden && !manage2.disabled && !admin.disabled && !more.disabled;
     const unverified = () => host.isConnected && !badge.hidden && badge.textContent === t('unverified') &&
       !bar.classList.contains('stripe') && bar.style.backgroundColor === '' && alias.hidden &&
-      root.querySelector('.readout code').textContent === t('domainUnknown') && manage2.disabled && admin.disabled;
+      code() === t('domainUnknown') && manage2.disabled && admin.disabled && more.disabled;
+    const writes = win.fixtureWrites.length;
     await size(900, 650); doc.getElementById('responsive').sheet.disabled = false;
     await until(verified, 'wide responsive page must show the verified banner');
+    check(shown(manage2) && shown(admin) && !shown(more), 'wide layout keeps the individual buttons');
     manage2.click(); check(!save.disabled, 'settings must be usable while verified');
     await size(330, 430);
-    await until(() => unverified() && save.disabled, 'narrow: visible account button keeps a gray unverified banner without old label/color, locked');
-    await size(900, 650);
-    await until(verified, 'wide again: verified banner returns');
-    check(save.disabled, 'a panel opened before narrowing stays locked until reopened');
-    root.querySelector('.close').click(); manage2.click();
-    check(!save.disabled, 'a reopened panel works'); root.querySelector('.close').click();
+    await until(() => !shown(tenant) && verified(), 'narrow CSS-only hide must keep the verified directory');
+    check(!root.querySelector('.popover').hidden && !save.disabled, 'a CSS-only hide keeps the same directory and its open panel');
+    // Switching while narrow: unidentifiable text turns gray at once, then the new value is shown.
+    tenant.textContent = 'Loading…';
+    await until(unverified, 'switching (unidentifiable) must be gray without the old color or label');
+    check(save.disabled, 'the panel locks during the switch');
+    tenant.textContent = 'Other Directory (other.test)';
+    await until(() => code() === 'other.test' && alias.textContent === 'Other' && bar.style.backgroundColor !== '' && badge.hidden,
+      'a new hidden value must update the banner');
+    check(save.disabled, 'a panel opened for the previous directory stays locked');
+    save.click(); root.querySelector('.remove').click(); await tick();
+    check(win.fixtureWrites.length === writes, 'no save or delete from an outdated panel');
+    root.querySelector('.close').click();
+    tenant.textContent = 'Test Directory (example.test)'; await until(verified, 'back to the first directory');
+    // Candidates that must never verify.
+    const second = account.cloneNode(true); header.append(second);
+    await until(unverified, 'two visible account buttons are ambiguous');
+    second.remove(); await until(verified, 'single account button again');
+    const switcher = doc.createElement('div'); switcher.setAttribute('role', 'menu');
+    switcher.innerHTML = '<button role="menuitem"><span class="fxs-avatarmenu-tenant">Other Directory (other.test)</span></button>';
+    header.append(switcher); await tick(); await tick();
+    check(verified(), 'directory switcher entries are ignored'); switcher.remove();
+    tenant.hidden = true; await until(unverified, 'an explicitly hidden directory field is not evidence');
+    tenant.hidden = false; await until(verified, 'field restored');
+
+    // Three-dot menu (narrow).
+    check(shown(more) && !shown(manage2) && !shown(admin) && more.getAttribute('aria-label') === t('moreActions') &&
+      more.getAttribute('aria-haspopup') === 'menu', 'narrow layout shows one labelled three-dot button');
+    check(moreManage.textContent === t('settings') && moreAdmin.textContent === t('manage'), 'menu items mirror the actions');
+    more.focus(); more.click();
+    check(!menu.hidden && more.getAttribute('aria-expanded') === 'true' && root.activeElement === moreManage, 'menu opens with focus on its first item');
+    key(moreManage, 'ArrowDown'); check(root.activeElement === moreAdmin, 'ArrowDown moves to the next item');
+    key(moreAdmin, 'ArrowDown'); check(root.activeElement === moreManage, 'ArrowDown wraps');
+    key(moreManage, 'Escape');
+    check(menu.hidden && more.getAttribute('aria-expanded') === 'false' && root.activeElement === more, 'Escape closes the menu and returns focus');
+    more.click(); moreManage.click();
+    const popover = root.querySelector('.popover'), popBox = rect(popover);
+    check(menu.hidden && !popover.hidden && root.activeElement === root.querySelector('.name') &&
+      popBox.top >= rect(more).bottom && popBox.left >= 0 && popBox.right <= win.innerWidth + 0.5, 'Settings opens below the three-dot button');
+    key(root.querySelector('.name'), 'Escape');
+    check(popover.hidden && root.activeElement === more, 'closing Settings returns focus to the three-dot button');
+    more.click(); moreAdmin.click();
+    const card = rect(adminPanel);
+    check(!adminPanel.hidden && root.activeElement === adminPanel && card.top >= rect(more).bottom &&
+      card.left >= 0 && card.right <= win.innerWidth + 0.5, 'Manage opens below the three-dot button');
+    key(adminPanel, 'Escape'); check(adminPanel.hidden && root.activeElement === more, 'closing Manage returns focus');
+    more.click(); doc.body.dispatchEvent(new PointerEvent('pointerdown', {bubbles:true, composed:true}));
+    check(menu.hidden, 'clicking outside closes the menu');
+    more.click(); await size(900, 650);
+    await until(() => menu.hidden && !shown(more) && shown(manage2) && root.activeElement === manage2,
+      'widening closes the menu and moves focus to the visible button');
+    await size(330, 430); more.click();
+    tenant.textContent = 'Other Directory (other.test)';
+    await until(() => code() === 'other.test' && menu.hidden && !more.disabled, 'switching to another directory closes an open menu');
+    tenant.textContent = 'Test Directory (example.test)'; await until(verified, 'back again');
+    more.click();
+    tenant.textContent = 'Loading…';
+    await until(() => unverified() && menu.hidden, 'an account change closes the menu and the gray state locks it');
+    more.click(); check(menu.hidden, 'a locked three-dot button does not open');
+    tenant.textContent = 'Test Directory (example.test)'; await until(verified, 'verified again');
+
     // Re-display: no account control means no banner; it returns with the control.
-    await size(330, 430);
     account.hidden = true; await tick();
     check(!host.isConnected && header.getBoundingClientRect().top === 0 && main.getBoundingClientRect().top === 48,
       'without an account control the banner and reserved layout must go away');
     account.hidden = false;
-    await until(unverified, 'banner returns (unverified) with the narrow account control'); geometry('re-shown narrow');
-    await size(900, 650); await until(verified, 're-shown banner verifies when wide');
-    tenant.hidden = true;
-    await until(unverified, 'hidden directory text inside a visible account button stays unverified');
+    await until(verified, 'banner returns with the account control'); geometry('re-shown narrow');
     account.hidden = true; await tick();
     check(!host.isConnected && header.getBoundingClientRect().top === 0 &&
       main.getBoundingClientRect().top === 48, 'layout was not restored');
@@ -222,12 +280,13 @@ frame.onload = async () => {
     narrow.style.cssText = 'width:330px;height:430px;border:0'; document.body.append(narrow);
     await new Promise(resolve => { narrow.onload = resolve; narrow.srcdoc = NARROW; }); await tick();
     const nroot = narrow.contentWindow.fixtureBannerRoot, nbadge = nroot.querySelector('.badge'), nbar = nroot.querySelector('.bar');
-    check(narrow.contentDocument.getElementById('azure-tenant-banner-extension')?.isConnected && !nbadge.hidden &&
-      nbadge.textContent === t('unverified') && !nbar.classList.contains('stripe') && nroot.querySelector('.manage').disabled,
-      'initial narrow load must show an unverified banner');
+    await until(() => narrow.contentDocument.getElementById('azure-tenant-banner-extension')?.isConnected && nbadge.hidden &&
+      nbar.classList.contains('stripe') && nroot.querySelector('.alias').textContent === 'Staging' &&
+      nroot.querySelector('.more').getClientRects().length > 0 && !nroot.querySelector('.more').disabled,
+      'initial narrow load must verify from the CSS-hidden field and show the three-dot button');
     narrow.style.width = '900px';
-    await until(() => nbar.classList.contains('stripe') && nbadge.hidden && nroot.querySelector('.alias').textContent === 'Staging',
-      'initial narrow load must verify after widening');
+    await until(() => nbar.classList.contains('stripe') && nbadge.hidden && nroot.querySelector('.manage').getClientRects().length > 0,
+      'initial narrow load stays verified after widening');
     result.textContent = 'PASS';
   } catch (error) { result.textContent = error.message; }
 };

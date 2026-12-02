@@ -25,27 +25,31 @@ const AzureTenantBanner = (() => {
     const s = value?.trim().toLowerCase();
     return s && s.length <= 253 && /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(s) ? s : null;
   }
+  // Explicitly hidden subtrees and menu/list items (e.g. other directories in a switcher) are never evidence.
+  const excluded = '[hidden], [aria-hidden="true"], [inert], [role="menu"], [role="menuitem"], [role="menuitemradio"], ' +
+    '[role="menuitemcheckbox"], [role="listbox"], [role="option"]';
   function visible(el: HTMLElement): boolean {
     return !el.closest('[hidden], [aria-hidden="true"], [inert]') && el.getClientRects().length > 0 &&
       getComputedStyle(el).visibility === 'visible';
   }
   function read(): TenantContext | null {
-    const accounts = [...document.querySelectorAll<HTMLElement>(accountSelector)].filter(visible);
-    const tenants = accounts.filter(el => el.matches(tenantSelector));
-    const account = tenants[0] ?? accounts[0];
-    if (!account) {
-      // Responsive layouts may hide the account text (display:none) but keep the account button. Such a
-      // control proves the Portal account area exists, but it cannot verify a domain: stay unverified.
-      const control = [...document.querySelectorAll<HTMLElement>(accountSelector)]
-        .map(el => el.closest<HTMLElement>(controlSelector)).find(el => el !== null && visible(el));
-      return control ? {header:control.closest<HTMLElement>(headerSelector), account:control, name:'', domain:null} : null;
-    }
+    const fields = [...document.querySelectorAll<HTMLElement>(accountSelector)].filter(el => !el.closest(excluded));
+    const controls = new Set(fields.map(el => el.closest<HTMLElement>(controlSelector))
+      .filter((el): el is HTMLElement => el !== null && visible(el)));
+    // Responsive Portal layouts hide the account text with CSS only. A field still counts when it sits inside
+    // the single visible account button; with several candidate buttons nothing hidden is trusted.
+    const usable = fields.filter(el => visible(el) || (controls.size === 1 && controls.has(el.closest<HTMLElement>(controlSelector)!)));
+    const tenants = usable.filter(el => el.matches(tenantSelector));
+    // The dedicated field itself is the identity, so a CSS show/hide keeps the same account and domain.
+    const account = (tenants.length === 1 ? tenants[0] : usable[0]) ?? [...controls][0];
+    if (!account) return null;
     const header = account.closest<HTMLElement>(headerSelector);
     const unknown = {header, account, name:'', domain:null} as const;
-    if (tenants.length !== 1) return unknown;
+    if (controls.size > 1 || tenants.length !== 1) return unknown;
 
-    // Only the dedicated directory field can verify a domain.
-    const text = account.innerText.trim();
+    // Only the dedicated directory field can verify a domain. textContent reads it the same way whether or not
+    // CSS renders it; whitespace is collapsed as rendered text would be.
+    const text = (account.textContent ?? '').replace(/\s+/g, ' ').trim();
     const combined = text.match(/^([^()（）\r\n]+?)\s*(?:\(([^()（）]+)\)|（([^()（）]+)）)$/);
     const verified = domain(combined?.[2] ?? combined?.[3]);
     const name = combined?.[1].trim();

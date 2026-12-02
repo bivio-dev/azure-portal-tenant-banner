@@ -6,22 +6,24 @@ const tenant = require('./fixture.cjs');
 const header = {};
 // A Portal account button; `shown:false` means it is not rendered (display:none or hidden).
 function button({shown = true, hasHeader = true, label = 'Account: user@leaked.example.com'} = {}) {
-  return {ariaLabel:label, innerText:'user@leaked.example.com',
+  return {ariaLabel:label, textContent:'user@leaked.example.com',
     closest(selector) { return selector.includes('fxs-topbar') ? (hasHeader ? header : null) : null; },
     getClientRects() { return shown ? [1] : []; }};
 }
-function node(innerText, {kind = 'tenant', hidden = false, hasHeader = true, label = 'Account: Test', control = null} = {}) {
+// hidden: explicit [hidden]/aria-hidden/inert ancestor. css: rendered or not by CSS alone (display:none).
+// menu: inside a menu/listbox item such as another directory in a switcher.
+function node(textContent, {kind = 'tenant', hidden = false, css = true, menu = false, hasHeader = true, control = null} = {}) {
   const className = 'fxs-avatarmenu-' + kind;
-  const parent = {ariaLabel: label};
   return {
-    className, innerText, parent,
+    className, textContent,
     matches(selector) { return selector === '.' + className; },
     closest(selector) {
       if (selector.includes('fxs-topbar')) return hasHeader ? header : null;
+      if (selector.includes('role="menu"')) return hidden || menu ? {} : null;
       if (selector.includes('button')) return control;
       return hidden ? {} : null;
     },
-    getClientRects() { return [1]; }
+    getClientRects() { return css ? [1] : []; }
   };
 }
 function read(...nodes) {
@@ -39,14 +41,37 @@ test('nothing is mounted when there is no visible account', () => {
   assert.equal(read(node('A (a.example.com)', {hidden:true})), null);
   assert.equal(read(node('A (a.example.com)', {kind:'unrelated'})), null);
 });
-test('a visible account button with hidden account text keeps an unverified banner (responsive Portal)', () => {
+test('a CSS-hidden directory field inside the single visible account button is read the same as when shown', () => {
+  const control = button(), field = node('Team One (a.example.com)', {control});
+  const wide = read(node('user@other.example.com', {kind:'username', control}), field);
+  field.getClientRects = () => [];   // responsive CSS: display:none, still in the DOM
+  const narrow = read(node('user@other.example.com', {kind:'username', css:false, control}), field);
+  assert.equal(narrow.domain, 'a.example.com');
+  assert.equal(narrow.name, 'Team One');
+  assert.equal(narrow.account, field, 'the dedicated field stays the identity');
+  assert.ok(tenant.same(wide, narrow), 'show/hide alone keeps the same account and domain');
+  field.textContent = 'Team Two (b.example.com)';   // Portal updates the hidden field after a switch
+  const switched = read(field);
+  assert.equal(switched.domain, 'b.example.com');
+  assert.equal(tenant.same(narrow, switched), false);
+  field.textContent = 'Loading…';
+  assert.equal(read(field).domain, null, 'unidentifiable text is unverified, never the old value');
+});
+test('hidden buttons, explicit hidden fields, menu entries and multiple candidates never verify', () => {
   const control = button();
-  const narrow = read(node('A (a.example.com)', {hidden:true, control}), node('user@a.example.com', {kind:'username', hidden:true, control}));
-  assert.equal(narrow.account, control);
-  assert.equal(narrow.header, header);
-  assert.equal(narrow.domain, null, 'hidden text, email and aria-label never verify a domain');
-  assert.equal(narrow.name, '');
-  assert.equal(tenant.same(read(node('A (a.example.com)', {control})), narrow), false);
+  assert.equal(read(node('A (a.example.com)', {css:false, control:button({shown:false})})), null, 'hidden button');
+  assert.equal(read(node('A (a.example.com)', {css:false})), null, 'CSS-hidden field outside any button');
+  assert.equal(read(node('A (a.example.com)', {hidden:true, control})), null, 'explicitly hidden field');
+  const onlyUser = read(node('A (a.example.com)', {hidden:true, control}), node('user@a.example.com', {kind:'username', css:false, control}));
+  assert.equal(onlyUser.domain, null, 'email never verifies');
+  assert.equal(read(node('Other (b.example.com)', {menu:true, control}), node('A (a.example.com)', {css:false, control})).domain,
+    'a.example.com', 'switcher menu entries are ignored');
+  assert.equal(read(node('A (a.example.com)', {css:false, control}), node('B (b.example.com)', {css:false, control})).domain,
+    null, 'two directory fields in one button');
+  const unknown = read(node('A (a.example.com)', {css:false, control}), node('B (b.example.com)', {css:false, control:button()}));
+  assert.equal(unknown.domain, null, 'two visible account buttons');
+  assert.equal(read(node('A (a.example.com)', {control}), node('B (b.example.com)', {css:false, control:button()})).domain,
+    null, 'a second visible account button blocks even a rendered field');
 });
 test('no banner without a visible Portal account control', () => {
   assert.equal(read(node('A (a.example.com)', {hidden:true, control:button({shown:false})})), null);

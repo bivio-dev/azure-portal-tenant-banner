@@ -9,14 +9,15 @@ A Chrome extension that shows the current Azure Portal directory (tenant) in a b
 - Shows the directory domain in the center of the banner, with the directory name next to it.
 - Optionally give a directory a label and a color: six presets, any custom color (picker or `#RRGGBB`), or yellow-and-black stripes. Text stays readable on any color, and the label appears as a chip at the left end.
 - **Register** / **Settings** edits the current directory. **Manage** lists every saved directory by domain, lets you edit one, or apply a color or pattern to several selected directories at once. Choosing a style only previews it until you apply.
+- In windows narrower than 768 px, **Register** / **Settings** and **Manage** move into one three-dot menu button.
 - The interface is in English or Japanese, following Chrome's UI language. Other languages use English. Your labels and Portal names are shown as they are.
 - Light and dark appearance follow your system setting. The banner keeps its own row, so it does not cover the Portal header.
 
 ## How it identifies the directory
 
-- The domain is read only from the directory field in the Portal's account area, such as `Contoso (contoso.onmicrosoft.com)`.
-- If the domain cannot be verified, the banner turns gray and shows **? Unverified**. It never reuses a previous color or label, and saving is disabled. This happens, for example, while the Portal loads, or when a narrow window hides the account text but keeps the account button.
-- The extension never guesses a directory from the URL, your email address, or other hidden values.
+- The domain is read only from the directory field in the Portal's account area, such as `Contoso (contoso.onmicrosoft.com)`. In narrow windows the Portal hides this text with CSS; it is still read when it belongs to the single visible account button.
+- If the domain cannot be verified, the banner turns gray and shows **? Unverified**. It never reuses a previous color or label, and saving is disabled. This happens, for example, while the Portal loads or switches directories, or when more than one account button or directory field is found.
+- The extension never infers a directory from the URL, your email address, the account button's label, explicitly hidden elements, or previously saved values.
 - Pages without a visible Portal account control show no banner.
 - If the directory changes while a panel is open, the panel locks until you reopen it. Before writing, the extension checks whether the selected entries still match what you saw.
 
