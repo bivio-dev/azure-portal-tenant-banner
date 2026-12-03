@@ -74,11 +74,17 @@ and only if it points to a commit on the default branch.
 Before the first automated update, enable the [Chrome Web Store API](https://developer.chrome.com/docs/webstore/using-api)
 in a Google Cloud project and obtain an OAuth client and offline refresh token
 with the `https://www.googleapis.com/auth/chromewebstore` scope, authorized by a
-publisher account that can publish this item. In GitHub Actions, add
+publisher account that can publish this item. For an external OAuth app,
+[Testing refresh tokens expire after seven days](https://developers.google.com/identity/protocols/oauth2#expiration);
+configure a consent setup suitable for long-lived automation.
+In GitHub Actions, add
 `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`, and `CWS_REFRESH_TOKEN` as secrets in the
-`chrome-web-store` environment. Restrict that environment to the default branch
-and release tags; restrict who can create or move release tags with a ruleset.
-Do not edit the Store draft while the workflow is preparing a submission.
+`chrome-web-store` environment, not the repository files. Restrict the
+environment to the default branch and release tags, and use a tag ruleset to
+limit creation to trusted release maintainers and prevent moving or deleting
+release tags. If the ruleset blocks workflow-created tags, an authorized
+maintainer can push the tag after successful checks instead; do not loosen
+the rule. Do not edit the Store draft during a workflow submission.
 
 A successful submission is not a published release until Google approves it.
 If the Store job fails, check the Developer Dashboard before re-running the

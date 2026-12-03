@@ -71,8 +71,9 @@ bun run package       # Chrome ウェブストア用 ZIP を artifacts/ に出�
 
 初回の自動更新前に、Google Cloudで [Chrome Web Store API](https://developer.chrome.com/docs/webstore/using-api) を有効にし、
 対象アイテムを公開できるパブリッシャーアカウントで、`https://www.googleapis.com/auth/chromewebstore` スコープのOAuthクライアントと更新トークンを用意します。
-GitHub Actionsの `chrome-web-store` Environmentに `CWS_CLIENT_ID`、`CWS_CLIENT_SECRET`、`CWS_REFRESH_TOKEN` をSecretsとして登録します。
-Environmentで実行を許可する参照を既定ブランチとリリースタグに限定し、Rulesetでリリースタグの作成・移動を制限します。
+外部向けOAuthアプリが [Testing の場合、更新トークンは7日で期限切れ](https://developers.google.com/identity/protocols/oauth2#expiration) になるため、継続運用に適した同意画面の設定にしてください。
+GitHub Actionsの `chrome-web-store` Environmentに `CWS_CLIENT_ID`、`CWS_CLIENT_SECRET`、`CWS_REFRESH_TOKEN` をSecretsとして登録し、リポジトリのファイルには書きません。
+Environmentで実行を許可する参照を既定ブランチとリリースタグに限定します。タグのRulesetで作成者を信頼できるリリース担当者に限定し、移動・削除を防ぎます。Rulesetがワークフローによるタグ作成を拒む場合はルールを緩めず、検証の成功後に権限のある担当者がタグをpushします。
 提出処理中は、デベロッパーダッシュボードで同じアイテムの下書きを変更しないでください。
 
 提出に成功しても、Googleの承認前は公開されていません。
