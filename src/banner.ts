@@ -236,6 +236,7 @@
   const rows = new Map<string,Row>();
   const directoryNameKey = 'azureTenantBannerDirectory:';
   const directoryNames = new Map<string,string>();
+  const observedDirectoryNames = new Map<string,string>();
   let current: TenantContext | null = null;
   let edit: Edit | null = null;
   let admin: Admin | null = null;
@@ -507,9 +508,13 @@
     current = next;
     if (storageReady && next?.domain && next.name && prefs.has(next.domain)) {
       const name = next.name.slice(0, 256);
-      if (directoryNames.get(next.domain) !== name) {
-        directoryNames.set(next.domain, name);
-        void chrome.storage.local.set({[directoryNameKey + next.domain]:name}).catch(() => {});
+      // Storage changes from another tab are not new observations of this tab's Portal.
+      if (observedDirectoryNames.get(next.domain) !== name) {
+        observedDirectoryNames.set(next.domain, name);
+        if (directoryNames.get(next.domain) !== name) {
+          directoryNames.set(next.domain, name);
+          void chrome.storage.local.set({[directoryNameKey + next.domain]:name}).catch(() => {});
+        }
       }
     }
     render();
@@ -694,7 +699,8 @@
     if (!key.startsWith(tenant.key)) return;
     const domain = key.slice(tenant.key.length);
     if (tenant.domain(domain) !== domain) return;
-    if (tenant.valid(value)) prefs.set(domain,value); else prefs.delete(domain);
+    if (tenant.valid(value)) prefs.set(domain,value);
+    else { prefs.delete(domain); observedDirectoryNames.delete(domain); }
   }
   const duringLoad = new Map<string,unknown>();
   chrome.storage.onChanged.addListener((changes,area) => {

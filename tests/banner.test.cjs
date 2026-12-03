@@ -511,3 +511,17 @@ test('role-only account eligibility changes recover to the newly verified direct
   assert.ok(f.element('.save').disabled, 'recovery must not revive an edit for the previous directory');
   assert.deepEqual(f.writes, []);
 });
+
+test('another tab’s directory name does not trigger metadata write-back until the Portal text changes', async () => {
+  const domain='a.example.com', key=directoryKey(domain);
+  const f=createFixture({seed:{[K(domain)]:pref('A','#C62828')}});
+  await flush();
+  assert.equal(f.store[key], 'A');
+  f.external(key, 'New name from another tab'); await flush();
+  assert.equal(f.store[key], 'New name from another tab', 'observe storage without writing the old DOM value back');
+  f.changeDirectory({...f.a, name:'New name from this tab'}); await flush();
+  assert.equal(f.store[key], 'New name from this tab', 'a genuine new DOM observation is saved');
+  f.external(key, 'Most recent name'); await flush();
+  f.changeDirectory(f.b); f.changeDirectory({...f.a, name:'New name from this tab'}); await flush();
+  assert.equal(f.store[key], 'Most recent name', 'revisiting an already observed name does not undo the shared update');
+});
