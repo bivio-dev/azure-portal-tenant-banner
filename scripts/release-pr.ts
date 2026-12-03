@@ -23,9 +23,10 @@ export function nextVersion(version: string, messages: string[]): string | undef
     const title = msg.split('\n', 1)[0];
     const conventional = /^([a-z][a-z0-9-]*)(?:\([^)]+\))?(!)?: /i.exec(title);
     if (!conventional) continue;
+    const type = conventional[1].toLowerCase();
     if (conventional[2] || /^BREAKING[ -]CHANGE:/m.test(msg)) bump = Math.max(bump, 3);
-    else if (conventional[1] === 'feat') bump = Math.max(bump, 2);
-    else if (['fix', 'perf', 'revert'].includes(conventional[1])) bump = Math.max(bump, 1);
+    else if (type === 'feat') bump = Math.max(bump, 2);
+    else if (['fix', 'perf', 'revert'].includes(type)) bump = Math.max(bump, 1);
   }
   if (!bump) return;
   const v = version.split('.').map(Number);

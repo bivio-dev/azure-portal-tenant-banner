@@ -14,6 +14,14 @@ test('all accepted commit types aggregate to the highest SemVer level', () => {
   expect(() => nextVersion('1.4.65535', ['fix: one'])).toThrow();
 });
 
+test('commit types ignore case, but BREAKING CHANGE remains uppercase', () => {
+  expect(nextVersion('1.4.7', ['FIX(ui): larger icon'])).toBe('1.4.8');
+  expect(nextVersion('1.4.7', ['FeAt: new panel', 'FIX: adjust button'])).toBe('1.5.0');
+  expect(nextVersion('1.4.7', ['REVERT: remove faulty behavior'])).toBe('1.4.8');
+  expect(nextVersion('1.4.7', ['FiX: compatible\n\nbreaking change: not a valid footer'])).toBe('1.4.8');
+  expect(nextVersion('1.4.7', ['FiX: incompatible\n\nBREAKING CHANGE: new contract'])).toBe('2.0.0');
+});
+
 test('reverting an invalid bump is not an approval, including multi-digit versions', () => {
   expect(isVersionIncrease('1.10.0', '1.9.0')).toBe(false);
   expect(isVersionIncrease('1.9.0', '1.10.0')).toBe(true);
