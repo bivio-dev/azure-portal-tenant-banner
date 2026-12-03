@@ -49,7 +49,7 @@ function createFixture({seed = {}, getPrefs, onGet, lang = 'ja'} = {}) {
   const root={append(el){el.isConnected=true;el.parentElement=this;}};
   const originalSheet={};
   const a={header:{},account:{},domain:'a.example.com',name:'A'}, b={...a,domain:'b.example.com',name:'B'};
-  let live=a;
+  let live=a, observe, observed;
   const store={...seed}, writes=[], log=[], windows={}, changed=[];
   const notify = changes => queueMicrotask(() => changed.forEach(fn => fn(changes,'local')));
   const pick = keys => keys == null ? {...store} : Object.fromEntries([keys].flat().filter(k => k in store).map(k => [k,store[k]]));
@@ -57,7 +57,10 @@ function createFixture({seed = {}, getPrefs, onGet, lang = 'ja'} = {}) {
     URL, queueMicrotask, console, location:{origin:'https://portal.azure.com',href:'https://portal.azure.com/'},
     AzureTenantBanner:{...tenant,read:()=>live},
     CSSStyleSheet: class {replaceSync(css){this.css=css;}},
-    MutationObserver:class {observe(){}},
+    MutationObserver:class {
+      constructor(callback) { observe=callback; }
+      observe(_root, options) { observed=options; }
+    },
     window:{addEventListener:(event,fn)=>{windows[event]=fn;}},
     document:{adoptedStyleSheets:[originalSheet],documentElement:root,addEventListener(){},
       createElement:tag=>{ if (tag==='div') return element('host'); const el=new El(tag); created.push(el); return el; }},
@@ -82,6 +85,11 @@ function createFixture({seed = {}, getPrefs, onGet, lang = 'ja'} = {}) {
     external(key,value) { if (value === undefined) delete store[key]; else store[key]=value; notify({[key]:{newValue:value}}); },
     changeDirectory(next) {live=next; windows.hashchange();},
     resize(next) {live=next; windows.resize();},
+    accountAncestorAttribute(attributeName, next) {
+      live=next;
+      if (observed.attributeFilter.includes(attributeName))
+        observe([{type:'attributes', attributeName, target:{contains:el=>el === a.account}, addedNodes:[], removedNodes:[]}]);
+    },
     changeScope(hash) {sandbox.location.href='https://portal.azure.com/'+hash; windows.hashchange();}};
 }
 const flush = () => new Promise(setImmediate);
@@ -396,4 +404,18 @@ test('the narrow three-dot menu mirrors the existing actions and their locks', a
   assert.equal(f.element('.more-menu').hidden, true, 'an account change closes the menu');
   assert.ok(f.element('.more').disabled && f.element('.more-manage').disabled && f.element('.more-admin').disabled);
   assert.equal(f.element('.more-manage').textContent, 'Register');
+});
+
+test('role-only account eligibility changes recover to the newly verified directory', async () => {
+  const f=createFixture({seed:{[K('a.example.com')]:pref('A','#C62828'), [K('b.example.com')]:pref('B','#2E7D32')}});
+  await flush();
+  f.press('.manage');
+  f.changeDirectory({...f.a, name:'', domain:null});
+  assert.equal(f.element('.bar').style.backgroundColor, '');
+  assert.ok(f.element('.save').disabled);
+  f.accountAncestorAttribute('role', f.b); await flush();
+  assert.equal(f.element('.readout code').textContent, f.b.domain);
+  assert.equal(f.element('.bar').style.backgroundColor, '#2E7D32');
+  assert.ok(f.element('.save').disabled, 'recovery must not revive an edit for the previous directory');
+  assert.deepEqual(f.writes, []);
 });
