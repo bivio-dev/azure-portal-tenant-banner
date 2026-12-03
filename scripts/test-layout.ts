@@ -331,7 +331,7 @@ frame.onload = async () => {
     await until(() => nsaved.hidden, 'removing the last color hides the palette group');
     check(nbar.style.backgroundColor === assigned, 'removing a saved color preserves the tenant assignment');
     result.textContent = 'PASS';
-  } catch (error) { result.textContent = error.message; }
+  } catch (error) { result.textContent = String(error?.stack || error?.message || error || 'unknown fixture failure'); }
 };
 const NARROW = ${JSON.stringify(fixture(lang, true)).replace(/<\/script/gi, '<\\/script')};
 frame.srcdoc = ${JSON.stringify(fixture(lang, false)).replace(/<\/script/gi, '<\\/script')};
