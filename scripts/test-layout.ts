@@ -226,6 +226,16 @@ frame.onload = async () => {
     switcher.innerHTML = '<button role="menuitem"><span class="fxs-avatarmenu-tenant">Other Directory (other.test)</span></button>';
     header.append(switcher); await tick(); await tick();
     check(verified(), 'directory switcher entries are ignored'); switcher.remove();
+    // A menu can become a non-menu (or vice versa) as Portal settles after a switch.
+    const outgoing = account.cloneNode(true);
+    const outgoingGroup = doc.createElement('div'); outgoingGroup.append(outgoing); header.append(outgoingGroup);
+    tenant.textContent = 'Other Directory (other.test)';
+    await until(unverified, 'a switch with two live account candidates must remain gray');
+    outgoingGroup.setAttribute('role', 'menu');
+    await until(() => code() === 'other.test' && badge.hidden && alias.textContent === 'Other',
+      'a role-only change that excludes the previous tenant must recover without reload');
+    outgoingGroup.remove();
+    tenant.textContent = 'Test Directory (example.test)'; await until(verified, 'first directory restored');
     tenant.hidden = true; await until(unverified, 'an explicitly hidden directory field is not evidence');
     tenant.hidden = false; await until(verified, 'field restored');
 

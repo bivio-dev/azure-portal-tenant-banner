@@ -613,6 +613,6 @@
     )) schedule();
   });
   observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true,attributeOldValue:true,
-    attributes:true,attributeFilter:['aria-label','aria-hidden','hidden','inert','class','style']});
+    attributes:true,attributeFilter:['aria-label','aria-hidden','hidden','inert','class','style','role']});
   sync();
 })();
