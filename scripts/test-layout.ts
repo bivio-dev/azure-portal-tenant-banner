@@ -319,7 +319,15 @@ frame.onload = async () => {
     check(!nsaved.hidden && nswatch.dataset.style === '#123ABC' && nswatch.getAttribute('aria-pressed') === 'true' &&
       nremove.getAttribute('aria-label') === narrow.contentWindow.fixtureT('removeSavedColor', ['#123ABC']),
       'the saved custom color and separate remove control must be accessible');
-    nremove.click();
+    nremove.focus();
+    narrow.contentWindow.fixtureSave({'azureTenantBanner:palette:#456DEF':true});
+    await until(() => nsaved.querySelectorAll('.palette-remove').length === 2, 'palette receives another tab’s color');
+    const retainedRemove = nsaved.querySelector('.palette-remove');
+    check(nroot.activeElement === retainedRemove, 'updating another swatch must preserve keyboard focus');
+    retainedRemove.click();
+    await until(() => nsaved.querySelectorAll('.palette-remove').length === 1, 'focused color was removed');
+    check(nroot.activeElement === ncode, 'removing the focused color returns focus to the color code');
+    nsaved.querySelector('.palette-remove').click();
     await until(() => nsaved.hidden, 'removing the last color hides the palette group');
     check(nbar.style.backgroundColor === assigned, 'removing a saved color preserves the tenant assignment');
     result.textContent = 'PASS';

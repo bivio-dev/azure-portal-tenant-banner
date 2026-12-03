@@ -266,9 +266,21 @@
     const swatches = tenant.presets.map(([message, value]) => swatch(value, t(message)));
     box.append(...swatches);
     const custom = new Map<string, {swatch:HTMLButtonElement; remove:HTMLButtonElement}>();
-    function syncColors() {
+    const fallbackFocus = (disabled: boolean) => (prefix && disabled ? adminPanel : code).focus();
+    function syncColors(disabled: boolean, removeDisabled: boolean) {
+      if (custom.size === savedColors.size && [...custom.keys()].every(value => savedColors.has(value))) {
+        savedField.hidden = !savedColors.size; return;
+      }
+      const focused = shadow.activeElement;
+      let restore: {value:string; part:'swatch' | 'remove'} | undefined;
+      for (const [value, entry] of custom) {
+        if (focused === entry.swatch) restore = {value, part:'swatch'};
+        if (focused === entry.remove) restore = {value, part:'remove'};
+      }
+      const restoreControl = restore && savedColors.has(restore.value) &&
+        !(restore.part === 'swatch' ? disabled : removeDisabled);
+      if (restore && !restoreControl) fallbackFocus(disabled);
       savedField.hidden = !savedColors.size;
-      if (custom.size === savedColors.size && [...custom.keys()].every(value => savedColors.has(value))) return;
       custom.clear();
       const cells = [...savedColors].sort().map(value => {
         const cell = document.createElement('span'), button = swatch(value, t('useSavedColor', value));
@@ -278,10 +290,10 @@
         remove.setAttribute('aria-label', remove.title);
         remove.addEventListener('click', async () => {
           if (!storageReady || remove.disabled) return;
+          if (shadow.activeElement === remove) fallbackFocus(code.disabled);
           remove.disabled = true; note.hidden = true;
           try {
             await chrome.storage.local.remove(paletteKey + value);
-            if (shadow.activeElement === remove) (code.disabled ? adminPanel : code).focus();
           } catch {
             note.textContent = t('removeSavedColorFailed'); note.hidden = false;
             remove.disabled = false;
@@ -291,6 +303,7 @@
         return cell;
       });
       savedBox.replaceChildren(...cells);
+      if (restore && restoreControl) custom.get(restore.value)?.[restore.part].focus();
     }
     color.addEventListener('input', () => { code.value = color.value.toUpperCase(); pick(code.value); });
     code.addEventListener('input', () => {
@@ -301,8 +314,8 @@
     return {
       show(style: string) { code.value = style === 'stripe' ? '#1565C0' : style; color.value = code.value; note.hidden = true; },
       state(style: string | null, disabled: boolean, removeDisabled = disabled) {
-        syncColors();
         color.disabled = code.disabled = disabled;
+        syncColors(disabled, removeDisabled);
         for (const el of [...swatches, ...[...custom.values()].map(item => item.swatch)]) {
           el.disabled = disabled;
           el.setAttribute('aria-pressed', String(el.dataset.style === style));
@@ -385,7 +398,7 @@
       check.addEventListener('change', () => {
         if (!admin || admin.stale || admin.busy || admin.target) return;
         if (check.checked) admin.selected.add(domain); else admin.selected.delete(domain);
-        admin.done = ''; updateAdmin();
+        admin.note = admin.done = ''; updateAdmin();
       });
       editButton.addEventListener('click', () => startEdit(domain));
       switchButton.addEventListener('click', () => switchDirectory(domain));
@@ -405,19 +418,21 @@
     closeAdmin(false);
     location.assign('https://portal.azure.com/' + encodeURIComponent(domain));
   }
+  const fold = (value: string) => value.normalize('NFKC').toLowerCase();
+  const match = (domain: string, query: string) => !query ||
+    [domain, directoryNames.get(domain) ?? '', prefs.get(domain)?.name ?? ''].some(value => fold(value).includes(query));
   function updateAdmin() {
     const a = admin;
     if (!a) return;
     const changed = (domain: string) => !a.busy && tenant.sig(prefs.get(domain)) !== a.base.get(domain);
     const lock = a.stale || a.busy;
     const valid = validStyle(a.style);
-    const fold = (value: string) => value.normalize('NFKC').toLowerCase();
     const query = fold(search.value.trim());
     let visibleRows = 0;
     for (const [domain, row] of rows) {
       const name = directoryNames.get(domain) ?? '';
       row.directory.textContent = name; row.directory.hidden = !name;
-      row.li.hidden = !!query && ![domain, name, prefs.get(domain)?.name ?? ''].some(value => fold(value).includes(query));
+      row.li.hidden = !match(domain, query);
       if (row.li.hidden) a.selected.delete(domain); else visibleRows++;
     }
     search.disabled = lock || !!a.target;
@@ -582,7 +597,7 @@
     admin.target = null; admin.picked = false; admin.done = ''; updateAdmin();
   });
   adminName.addEventListener('input', () => updateAdmin());
-  search.addEventListener('input', () => updateAdmin());
+  search.addEventListener('input', () => { if (admin) admin.note = ''; updateAdmin(); });
   shadow.addEventListener('keydown', event => {
     if ((event as KeyboardEvent).key !== 'Escape' || !(edit || admin || !moreMenu.hidden)) return;
     event.stopPropagation();
@@ -662,8 +677,15 @@
       next.set(domain, value);
     }
     a.busy = true; a.note = a.done = ''; updateAdmin();
-    const result = await commit(a.base, next, () => admin === a && !a.stale && tenant.same(a.context, read()));
+    let selectionChanged = false;
+    const result = await commit(a.base, next, () => {
+      if (admin !== a || a.stale || !tenant.same(a.context, read())) return false;
+      const query = fold(search.value.trim());
+      selectionChanged = !a.target && domains.some(domain => !a.selected.has(domain) || !match(domain, query));
+      return !selectionChanged;
+    });
     a.busy = false;
+    if (selectionChanged) { a.note = t('selectionChanged'); updateAdmin(); return; }
     if (result === 'ok') {
       for (const [domain, value] of next) {
         if (value) a.base.set(domain, tenant.sig(value)); else { a.base.delete(domain); a.selected.delete(domain); }

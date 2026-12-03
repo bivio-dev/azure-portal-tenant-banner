@@ -116,6 +116,9 @@
   "searchTenants": {
     "message": "ディレクトリ名・ドメイン・表示名で検索"
   },
+  "selectionChanged": {
+    "message": "検索結果が変わったため、色は保存しませんでした。対象を選び直してください。"
+  },
   "noSearchResults": {
     "message": "一致するディレクトリがありません。"
   },

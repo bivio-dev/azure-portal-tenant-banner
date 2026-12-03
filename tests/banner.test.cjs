@@ -525,3 +525,22 @@ test('another tab’s directory name does not trigger metadata write-back until 
   f.changeDirectory(f.b); f.changeDirectory({...f.a, name:'New name from this tab'}); await flush();
   assert.equal(f.store[key], 'Most recent name', 'revisiting an already observed name does not undo the shared update');
 });
+
+test('a cross-tab rename that hides a selected row cancels an in-flight bulk save', async () => {
+  const B='b.example.com';
+  let during = null;
+  const f=createFixture({seed:{[K('a.example.com')]:pref('A','#C62828'), [K(B)]:pref('B','#2E7D32'), [directoryKey(B)]:'Contoso Dev'},
+    onGet:()=>{ const run=during; during=null; run?.(); }});
+  await flush();
+  f.press('.admin');
+  const search=f.element('.tenant-search');
+  search.value='Contoso'; search.fire('input');
+  f.rows()[B].select();
+  f.swatch('紫','admin').fire('click');
+  during=()=>f.external(directoryKey(B),'Name changed elsewhere');
+  f.press('.admin-save'); await flush();
+  assert.equal(f.rows()[B].li.hidden,true);
+  assert.equal(f.rows()[B].check.checked,false);
+  assert.equal(f.store[K(B)].style,'#2E7D32','the disappeared target is not written');
+  assert.deepEqual(f.writes,[]);
+});

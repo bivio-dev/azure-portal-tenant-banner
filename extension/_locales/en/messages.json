@@ -116,6 +116,9 @@
   "searchTenants": {
     "message": "Search directory name, domain, or label"
   },
+  "selectionChanged": {
+    "message": "Search results changed. No colors were saved. Select the directories again."
+  },
   "noSearchResults": {
     "message": "No matching directories."
   },
