@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
+const directoryKey = domain => 'azureTenantBannerDirectory:' + domain;
 const base = path.join(__dirname,'..','extension');
 const tenant = require('./fixture.cjs');
 const locales = Object.fromEntries(['en','ja'].map(lang =>
@@ -50,11 +51,11 @@ function createFixture({seed = {}, getPrefs, onGet, lang = 'ja'} = {}) {
   const originalSheet={};
   const a={header:{},account:{},domain:'a.example.com',name:'A'}, b={...a,domain:'b.example.com',name:'B'};
   let live=a, observe, observed;
-  const store={...seed}, writes=[], log=[], windows={}, changed=[];
+  const store={...seed}, writes=[], log=[], windows={}, changed=[], navigated=[];
   const notify = changes => queueMicrotask(() => changed.forEach(fn => fn(changes,'local')));
   const pick = keys => keys == null ? {...store} : Object.fromEntries([keys].flat().filter(k => k in store).map(k => [k,store[k]]));
   const sandbox={
-    URL, queueMicrotask, console, location:{origin:'https://portal.azure.com',href:'https://portal.azure.com/'},
+    URL, queueMicrotask, console, location:{origin:'https://portal.azure.com',href:'https://portal.azure.com/',assign:url=>navigated.push(url)},
     AzureTenantBanner:{...tenant,read:()=>live},
     CSSStyleSheet: class {replaceSync(css){this.css=css;}},
     MutationObserver:class {
@@ -66,9 +67,10 @@ function createFixture({seed = {}, getPrefs, onGet, lang = 'ja'} = {}) {
       createElement:tag=>{ if (tag==='div') return element('host'); const el=new El(tag); created.push(el); return el; }},
     chrome:{i18n:i18n(lang), storage:{onChanged:{addListener(fn){changed.push(fn);}},local:{
       get:getPrefs || (async keys=>{ await onGet?.(); return pick(keys); }),
-      set:async values=>{ writes.push('set'); log.push(['set',Object.keys(values)]); Object.assign(store,values);
+      set:async values=>{ const keys=Object.keys(values).filter(k=>k.startsWith(tenant.key));
+        if (keys.length) { writes.push('set'); log.push(['set',keys]); } Object.assign(store,values);
         notify(Object.fromEntries(Object.entries(values).map(([k,v])=>[k,{newValue:v}]))); },
-      remove:async keys=>{ writes.push('delete'); log.push(['delete',[keys].flat()]);
+      remove:async keys=>{ writes.push('delete'); log.push(['delete',[keys].flat().filter(k=>k.startsWith(tenant.key))]);
         for (const k of [keys].flat()) delete store[k]; notify(Object.fromEntries([keys].flat().map(k=>[k,{}]))); }
     }}}
   };
@@ -76,11 +78,11 @@ function createFixture({seed = {}, getPrefs, onGet, lang = 'ja'} = {}) {
   const swatch = (title, group) => created.filter(el => el.className === 'swatch' && el.title === title)[group === 'admin' ? 1 : 0];
   function rows() {
     return Object.fromEntries(element('.tenant-list').children.map(li => {
-      const [main, edit] = li.children, [check, chip, text] = main.children, [domain, name, note] = text.children;
-      return [domain.textContent, {check, chip, name, note, edit, select(on = true) { check.checked = on; check.fire('change'); }}];
+      const [main, edit, switchTo] = li.children, [check, chip, text] = main.children, [domain, directory, name, note] = text.children;
+      return [domain.textContent, {li, check, chip, directory, name, note, edit, switchTo, select(on = true) { check.checked = on; check.fire('change'); }}];
     }));
   }
-  return {a,b,root,shadow,windows,document:sandbox.document,originalSheet,store,writes,log,element,swatch,rows,
+  return {a,b,root,shadow,windows,document:sandbox.document,originalSheet,store,writes,log,element,swatch,rows,navigated,
     press:key=>element(key).fire('click'),
     external(key,value) { if (value === undefined) delete store[key]; else store[key]=value; notify({[key]:{newValue:value}}); },
     changeDirectory(next) {live=next; windows.hashchange();},
@@ -280,7 +282,7 @@ test('a write racing in just before save is detected from storage, not overwritt
   assert.deepEqual(plain(f.store[K('a.example.com')]),pref('A newer','#000000'));
 });
 
-test('switching tenants while the manager is open never saves or deletes', async () => {
+test('switching tenants while the manager is open never saves or deletes preferences', async () => {
   let during = null;
   const f=createFixture({seed:{...seeded}, onGet:()=>{ during?.(); during=null; }});
   await flush();
@@ -308,7 +310,7 @@ test('switching tenants while the manager is open never saves or deletes', async
   during=()=>f.changeDirectory(f.b);
   f.press('.admin-save'); await flush();
   assert.deepEqual(f.writes,[]);
-  assert.deepEqual(plain(f.store),seeded);
+  assert.deepEqual(plain(Object.fromEntries(Object.entries(f.store).filter(([key])=>key.startsWith(tenant.key)))),seeded);
 });
 
 const japanese = /[぀-ヿ㐀-鿿！-～]/;
@@ -406,6 +408,96 @@ test('the narrow three-dot menu mirrors the existing actions and their locks', a
   assert.equal(f.element('.more-manage').textContent, 'Register');
 });
 
+test('management filters verified directory names, domains and labels without hidden bulk selections', async () => {
+  const A='a.example.com', B='b.example.com';
+  const f=createFixture({seed:{[K(A)]:pref('本番','#C62828'),[K(B)]:pref('Development','#2E7D32'), [directoryKey(B)]:'Contoso Dev'}});
+  await flush();
+  assert.equal(f.store[directoryKey(A)], 'A', 'a visited registered directory name is saved locally');
+  f.press('.admin'); const rows=f.rows(), search=f.element('.tenant-search');
+  rows[A].select();
+  search.value='ＣＯＮＴＯＳＯ'; search.fire('input');
+  assert.equal(rows[A].li.hidden,true);
+  assert.equal(rows[A].check.checked,false,'a hidden row cannot be bulk edited');
+  assert.equal(rows[B].li.hidden,false);
+  assert.equal(rows[B].directory.textContent,'Contoso Dev');
+  search.value='A.EXAMPLE.COM'; search.fire('input');
+  assert.equal(rows[A].li.hidden,false);
+  assert.equal(rows[B].li.hidden,true);
+  search.value='development'; search.fire('input');
+  assert.equal(rows[B].li.hidden,false);
+  search.value='missing'; search.fire('input');
+  assert.equal(f.element('.empty').hidden,false);
+  assert.ok(f.element('.admin-save').disabled);
+});
+
+test('the switch icon requests Azure portal navigation only for another valid current row', async () => {
+  const A='a.example.com', B='b.example.com';
+  const f=createFixture({seed:{[K(A)]:pref('A','#C62828'),[K(B)]:pref('B','#2E7D32')}});
+  await flush();
+  f.press('.admin'); const rows=f.rows();
+  assert.match(rows[B].edit.innerHTML, /<svg/);
+  assert.match(rows[B].switchTo.innerHTML, /<svg/);
+  assert.ok(rows[A].switchTo.disabled);
+  rows[A].switchTo.fire('click');
+  assert.deepEqual(f.navigated,[]);
+  f.changeDirectory({...f.a, name:'', domain:null});
+  rows[B].switchTo.fire('click');
+  assert.deepEqual(f.navigated,[], 'an unverified context cannot navigate through a stale manager');
+  f.changeDirectory(f.a); f.press('.admin-close'); f.press('.admin');
+  f.rows()[B].switchTo.click();
+  assert.deepEqual(f.navigated,['https://portal.azure.com/b.example.com']);
+  assert.deepEqual(f.writes,[]);
+});
+
+test('saved custom colors persist once, are reusable from both dialogs, and are removed without editing tenants', async () => {
+  const color = '#123ABC', key = tenant.key + 'palette:' + color, domain = 'a.example.com';
+  const seed = {[K(domain)]:pref('A','#1565C0'), [K('b.example.com')]:pref('B','#2E7D32')};
+  const f=createFixture({seed, lang:'en'});
+  await flush();
+  f.press('.manage');
+  assert.equal(f.element('.saved-colors').hidden, true);
+  f.element('.hex').value = color.toLowerCase(); f.element('.hex').fire('input'); await flush();
+  assert.equal(f.store[key], undefined, 'previewing does not write to the palette');
+  f.press('.save'); await flush();
+  assert.equal(f.store[key], true);
+  assert.equal(f.store[K(domain)].style, color);
+  assert.deepEqual(f.log.at(-1), ['set', [K(domain), key]]);
+
+  const reopened=createFixture({seed:f.store, lang:'en'}); await flush();
+  reopened.press('.manage');
+  const [cell] = reopened.element('.saved-palette').children;
+  assert.equal(cell.children[0].getAttribute('aria-label'), 'Use custom color ' + color);
+  assert.equal(cell.children[0].getAttribute('aria-pressed'), 'true');
+  reopened.press('.close');
+  reopened.press('.admin');
+  const [savedSwatch, remove] = reopened.element('.admin-saved-palette').children[0].children;
+  assert.ok(savedSwatch.disabled && !remove.disabled, 'removal does not require a tenant selection');
+  reopened.rows()['b.example.com'].select();
+  savedSwatch.click(); reopened.press('.admin-save'); await flush();
+  assert.equal(reopened.store[K('b.example.com')].style, color);
+  assert.deepEqual(reopened.log.at(-1), ['set', [K('b.example.com')]], 'reused hex is not duplicated');
+  remove.click(); await flush();
+  assert.deepEqual(reopened.log.at(-1), ['delete', [key]], 'delete only the palette entry');
+  assert.equal(reopened.store[key], undefined);
+  assert.equal(reopened.store[K(domain)].style, color);
+  assert.equal(reopened.store[K('b.example.com')].style, color);
+  assert.equal(reopened.element('.admin-saved-colors').hidden, true);
+  assert.equal(reopened.element('.bar').style.backgroundColor, color);
+});
+
+test('palette accepts only explicitly saved, canonical non-preset hex values and syncs across tabs', async () => {
+  const key = value => tenant.key + 'palette:' + value;
+  const f=createFixture({seed:{[key('#C62828')]:true, [key('#abcdef')]:true, [key('#123456')]:false, [key('javascript:')]:true}});
+  await flush();
+  f.press('.manage');
+  assert.equal(f.element('.saved-palette').children.length, 0);
+  f.external(key('#ABCDEF'),true); await flush();
+  assert.equal(f.element('.saved-palette').children[0].children[0].dataset.style, '#ABCDEF');
+  f.external(key('#ABCDEF'),undefined); await flush();
+  assert.equal(f.element('.saved-colors').hidden, true);
+  assert.deepEqual(f.writes, []);
+});
+
 test('role-only account eligibility changes recover to the newly verified directory', async () => {
   const f=createFixture({seed:{[K('a.example.com')]:pref('A','#C62828'), [K('b.example.com')]:pref('B','#2E7D32')}});
   await flush();
@@ -418,4 +510,37 @@ test('role-only account eligibility changes recover to the newly verified direct
   assert.equal(f.element('.bar').style.backgroundColor, '#2E7D32');
   assert.ok(f.element('.save').disabled, 'recovery must not revive an edit for the previous directory');
   assert.deepEqual(f.writes, []);
+});
+
+test('another tab’s directory name does not trigger metadata write-back until the Portal text changes', async () => {
+  const domain='a.example.com', key=directoryKey(domain);
+  const f=createFixture({seed:{[K(domain)]:pref('A','#C62828')}});
+  await flush();
+  assert.equal(f.store[key], 'A');
+  f.external(key, 'New name from another tab'); await flush();
+  assert.equal(f.store[key], 'New name from another tab', 'observe storage without writing the old DOM value back');
+  f.changeDirectory({...f.a, name:'New name from this tab'}); await flush();
+  assert.equal(f.store[key], 'New name from this tab', 'a genuine new DOM observation is saved');
+  f.external(key, 'Most recent name'); await flush();
+  f.changeDirectory(f.b); f.changeDirectory({...f.a, name:'New name from this tab'}); await flush();
+  assert.equal(f.store[key], 'Most recent name', 'revisiting an already observed name does not undo the shared update');
+});
+
+test('a cross-tab rename that hides a selected row cancels an in-flight bulk save', async () => {
+  const B='b.example.com';
+  let during = null;
+  const f=createFixture({seed:{[K('a.example.com')]:pref('A','#C62828'), [K(B)]:pref('B','#2E7D32'), [directoryKey(B)]:'Contoso Dev'},
+    onGet:()=>{ const run=during; during=null; run?.(); }});
+  await flush();
+  f.press('.admin');
+  const search=f.element('.tenant-search');
+  search.value='Contoso'; search.fire('input');
+  f.rows()[B].select();
+  f.swatch('紫','admin').fire('click');
+  during=()=>f.external(directoryKey(B),'Name changed elsewhere');
+  f.press('.admin-save'); await flush();
+  assert.equal(f.rows()[B].li.hidden,true);
+  assert.equal(f.rows()[B].check.checked,false);
+  assert.equal(f.store[K(B)].style,'#2E7D32','the disappeared target is not written');
+  assert.deepEqual(f.writes,[]);
 });

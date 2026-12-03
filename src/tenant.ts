@@ -13,8 +13,8 @@ const AzureTenantBanner = (() => {
   const hex = /^#[0-9a-f]{6}$/i;
   // [i18n message name, style]
   const presets: readonly (readonly [string, PresetStyle])[] = [
-    ['colorRed','#C62828'], ['colorOrange','#E65100'], ['colorYellow','#F9A825'],
-    ['colorGreen','#2E7D32'], ['colorBlue','#1565C0'], ['colorPurple','#6A1B9A'], ['colorStripe','stripe']
+    ['colorStripe','stripe'], ['colorRed','#C62828'], ['colorOrange','#E65100'],
+    ['colorYellow','#F9A825'], ['colorGreen','#2E7D32'], ['colorBlue','#1565C0'], ['colorPurple','#6A1B9A']
   ];
   const tenantSelector = '.fxs-avatarmenu-tenant';
   const accountSelector = tenantSelector + ', .fxs-avatarmenu-username';

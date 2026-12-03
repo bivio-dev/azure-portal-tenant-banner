@@ -44,6 +44,28 @@
   "colorCode": {
     "message": "Color code"
   },
+  "savedColors": {
+    "message": "Saved custom colors"
+  },
+  "useSavedColor": {
+    "message": "Use custom color $COLOR$",
+    "placeholders": {
+      "color": {
+        "content": "$1"
+      }
+    }
+  },
+  "removeSavedColor": {
+    "message": "Remove $COLOR$ from saved colors",
+    "placeholders": {
+      "color": {
+        "content": "$1"
+      }
+    }
+  },
+  "removeSavedColorFailed": {
+    "message": "Could not remove the saved color. Try again."
+  },
   "save": {
     "message": "Save"
   },
@@ -90,6 +112,31 @@
   },
   "edit": {
     "message": "Edit"
+  },
+  "searchTenants": {
+    "message": "Search directory name, domain, or label"
+  },
+  "selectionChanged": {
+    "message": "Search results changed. No colors were saved. Select the directories again."
+  },
+  "noSearchResults": {
+    "message": "No matching directories."
+  },
+  "switchRow": {
+    "message": "Switch to $DOMAIN$",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "switchRowHelp": {
+    "message": "Open $DOMAIN$ in Azure Portal in this tab. You may need to sign in again.",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
   },
   "editRow": {
     "message": "Edit $DOMAIN$",

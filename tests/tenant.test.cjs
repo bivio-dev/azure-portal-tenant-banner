@@ -115,8 +115,8 @@ test('an edit is bound to an observed account and directory, not its display nam
   assert.equal(tenant.same(original,{...original,account:{}}),false);
   assert.equal(tenant.same(original,null),false);
 });
-test('stripe is in the same selectable presets as colors; validate preferences', () => {
-  assert.deepEqual(tenant.presets.at(-1), ['colorStripe','stripe']);
+test('stripe is the first selectable preset; validate preferences', () => {
+  assert.deepEqual(tenant.presets[0], ['colorStripe','stripe']);
   assert.ok(tenant.valid({style:'stripe',name:'Prod'}));
   assert.ok(tenant.valid({style:'#ff00FF',name:''}));
   assert.ok(!tenant.valid({style:'red;display:none',name:''}));

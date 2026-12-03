@@ -84,20 +84,26 @@
     .admin-panel { position:static; inset:auto; width:auto; max-height:100%; display:flex; flex-direction:column; pointer-events:auto; }
     .admin-panel > * { flex:none; }
     .admin-panel > .tenant-list { flex:0 1 auto; min-height:3.5rem; }
-    .admin-panel > .tenant-list:has(> li:nth-child(2)) { min-height:6.5rem; }
-    .tenant-list:not(:has(> li)) { display:none; }
+    .admin-panel > .tenant-list:has(> li:nth-child(2 of :not([hidden]))) { min-height:6.5rem; }
+    .tenant-list:not(:has(> li:not([hidden]))) { display:none; }
     .popover :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
     .head { display:flex; align-items:center; gap:8px; color:var(--accent); }
     .head h2 { margin:0; font-size:15px; font-weight:600; color:var(--text); }
     .target,.editor-target { margin:0; padding:6px 10px; border-radius:4px; background:var(--subtle); font-size:12px; overflow-wrap:anywhere; }
     .note { margin:0; font-size:12px; color:var(--muted); }
     .field { display:grid; gap:6px; } .label { font-size:12px; font-weight:600; color:var(--muted); }
-    .name,.hex { height:32px; padding:0 10px; border-radius:4px; color:var(--text); background:var(--surface);
+    .name,.hex,.tenant-search { height:32px; padding:0 10px; border-radius:4px; color:var(--text); background:var(--surface);
       border:1px solid var(--stroke); border-bottom-color:var(--muted); }
     .name { display:block; width:100%; } .hex { width:8.5em; font-family:var(--mono); }
-    .name:focus,.hex:focus { border-bottom:2px solid var(--accent); }
+    .name:focus,.hex:focus,.tenant-search:focus { border-bottom:2px solid var(--accent); }
     .presets,.custom,.actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
     .swatch { width:28px; height:28px; padding:0; border-radius:4px; border:1px solid rgb(0 0 0 / .25); }
+    .saved-palette { display:flex; flex-wrap:wrap; align-items:center; gap:6px; max-height:88px; overflow:auto; padding:4px; }
+    .saved-color { display:inline-flex; align-items:center; border:1px solid var(--stroke); border-radius:4px; }
+    .palette-remove { width:28px; height:28px; padding:0; border:0; border-radius:4px;
+      background:transparent; color:var(--muted); font-size:16px; }
+    .palette-remove:hover:not(:disabled) { background:var(--subtle); color:var(--danger); }
+    .palette-remove:disabled { opacity:.45; }
     .swatch[aria-pressed=true] { outline:2px solid var(--accent); outline-offset:2px; box-shadow:inset 0 0 0 2px var(--surface); }
     .custom label { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); }
     input[type=color] { width:32px; height:32px; padding:2px; border:1px solid var(--stroke); border-radius:4px; background:var(--surface); }
@@ -105,13 +111,13 @@
       background:color-mix(in srgb,var(--danger) 10%,var(--surface)); }
     .error.ok { border-inline-start-color:var(--ok); background:color-mix(in srgb,var(--ok) 10%,var(--surface)); }
     .actions { padding-top:4px; } .push { margin-inline-start:auto; }
-    .actions button,.row-edit { min-height:32px; padding:0 14px; border-radius:4px; font-weight:600;
+    .actions button,.row-edit,.row-switch { min-height:32px; padding:0 14px; border-radius:4px; font-weight:600;
       color:var(--text); background:var(--surface); border:1px solid var(--stroke); }
-    :is(.actions button,.row-edit):hover:not(:disabled) { background:var(--subtle); }
+    :is(.actions button,.row-edit,.row-switch):hover:not(:disabled) { background:var(--subtle); }
     .actions .primary { color:#fff; background:var(--brand); border-color:transparent; }
     .actions .primary:hover:not(:disabled) { background:var(--brand-hover); }
     .actions .danger { color:var(--danger); }
-    :is(.actions button,.row-edit):disabled { opacity:.45; }
+    :is(.actions button,.row-edit,.row-switch):disabled { opacity:.45; }
 
     .tenant-list { list-style:none; margin:0; padding:4px; display:grid; align-content:start; gap:2px; overflow:auto;
       border:1px solid var(--stroke); border-radius:6px; }
@@ -124,7 +130,9 @@
     .row-domain { font:600 13px/1.3 var(--mono); overflow-wrap:anywhere; }
     .row-name { font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
     .row-note { font-size:11px; font-weight:600; color:var(--accent); } .row-note.warn { color:var(--danger); }
-    .row-edit { flex:none; min-height:28px; padding:0 10px; }
+    .row-edit,.row-switch { flex:none; display:grid; place-items:center; width:30px; height:30px; min-height:30px; padding:0; }
+    .tenant-search { width:100%; min-width:0; }
+    .row-directory { font-size:12px; overflow-wrap:anywhere; }
     .editor { display:grid; gap:10px; padding:12px; border-radius:6px; border:1px solid var(--stroke); }
     /* A long bulk target list scrolls inside its own few lines instead of pushing the tenant list away. */
     .editor-target { background:transparent; padding:0; font-weight:600; font-size:13px; max-height:4.2em; overflow:auto; }
@@ -150,6 +158,9 @@
     `<svg class="icon ${cls}" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${body}</svg>`;
   const presetFields = (prefix: string) => `
         <div class="field"><span class="label">${h('styleLabel')}</span><div class="presets ${prefix}presets" role="group" aria-label="${h('presetsLabel')}"></div></div>
+        <div class="field ${prefix}saved-colors" hidden><span class="label">${h('savedColors')}</span>
+          <div class="saved-palette ${prefix}saved-palette" role="group" aria-label="${h('savedColors')}"></div>
+          <p class="note ${prefix}palette-status" role="status" hidden></p></div>
         <div class="custom"><label>${h('customColor')} <input type="color" class="${prefix}color"></label><label>${h('colorCode')} <input class="hex ${prefix}hex" maxlength="7" placeholder="#RRGGBB" spellcheck="false"></label></div>`;
   shadow.innerHTML = `<div class="bar" role="region" lang="${h('lang')}" aria-label="${h('bannerLabel')}">
     <div class="start"><span class="badge" hidden></span><span class="alias"></span></div>
@@ -175,6 +186,7 @@
           <div class="head">${icon('<path d="M6 4.5h7.5M6 8h7.5M6 11.5h7.5"/><circle cx="3" cy="4.5" r=".7"/><circle cx="3" cy="8" r=".7"/><circle cx="3" cy="11.5" r=".7"/>')}
             <h2>${h('managerTitle')}</h2></div>
           <p class="note">${h('managerNote')}</p>
+          <input class="tenant-search" type="search" aria-label="${h('searchTenants')}" placeholder="${h('searchTenants')}" autocomplete="off">
           <ul class="tenant-list" aria-label="${h('listLabel')}"></ul>
           <p class="note empty" hidden>${h('emptyList')}</p>
           <div class="editor">
@@ -207,6 +219,7 @@
   const save = find<HTMLButtonElement>('.save'), remove = find<HTMLButtonElement>('.remove'), error = find('.error');
   const badge = find('.badge'), manageLabel = find('.manage-label'), plusIcon = find('.icon-plus'), settingsIcon = find('.icon-settings');
   const adminButton = find<HTMLButtonElement>('.admin'), adminPanel = find('.admin-panel'), list = find('.tenant-list');
+  const search = find<HTMLInputElement>('.tenant-search'), emptyList = find('.empty');
   const editorTarget = find('.editor-target'), adminNameField = find('.admin-name-field'), adminName = find<HTMLInputElement>('.admin-name');
   const adminSave = find<HTMLButtonElement>('.admin-save'), adminRemove = find<HTMLButtonElement>('.admin-remove');
   const adminCancel = find<HTMLButtonElement>('.admin-cancel'), adminMessage = find('.admin-message');
@@ -218,28 +231,80 @@
   type Edit = {context:VerifiedContext; base:string; style:string; stale:boolean; busy:boolean; note:string};
   type Admin = {context:VerifiedContext; base:Map<string,string>; selected:Set<string>; target:string | null;
     style:string; picked:boolean; stale:boolean; busy:boolean; note:string; done:string};
-  type Row = {check:HTMLInputElement; chip:HTMLElement; name:HTMLElement; note:HTMLElement; edit:HTMLButtonElement};
+  type Row = {li:HTMLElement; check:HTMLInputElement; chip:HTMLElement; directory:HTMLElement; name:HTMLElement; note:HTMLElement; edit:HTMLButtonElement; switchTo:HTMLButtonElement};
   const prefs = new Map<string,TenantPreference>();
   const rows = new Map<string,Row>();
+  const directoryNameKey = 'azureTenantBannerDirectory:';
+  const directoryNames = new Map<string,string>();
+  const observedDirectoryNames = new Map<string,string>();
   let current: TenantContext | null = null;
   let edit: Edit | null = null;
   let admin: Admin | null = null;
   let routeHold: VerifiedContext | null = null;
   let storageReady = false, storageFailed = false, queued = false, observedURL = new URL(location.href);
 
-  function stylePicker(box: HTMLElement, color: HTMLInputElement, code: HTMLInputElement, pick: (style: string) => void) {
-    const swatches = tenant.presets.map(([message, style]) => {
-      const el = document.createElement('button'), label = t(message);
+  const paletteKey = tenant.key + 'palette:';
+  const savedColors = new Set<string>();
+  const presetColors = new Set<string>(tenant.presets.map(([, value]) => value));
+  const customColor = (value: string) => tenant.hex.test(value) && !presetColors.has(value);
+
+  function stylePicker(prefix: string, color: HTMLInputElement, code: HTMLInputElement, pick: (style: string) => void) {
+    const box = find('.' + prefix + 'presets'), savedBox = find('.' + prefix + 'saved-palette');
+    const savedField = find('.' + prefix + 'saved-colors'), note = find('.' + prefix + 'palette-status');
+    const removeLabel = (value: string) => t('removeSavedColor', value);
+    function swatch(value: string, label: string) {
+      const el = document.createElement('button');
       el.type = 'button'; el.className = 'swatch'; el.title = label;
-      el.setAttribute('aria-label', label); el.dataset.style = style;
-      if (style === 'stripe') el.classList.add('stripe'); else el.style.background = style;
+      el.setAttribute('aria-label', label); el.dataset.style = value;
+      if (value === 'stripe') el.classList.add('stripe'); else el.style.background = value;
       el.addEventListener('click', () => {
-        if (style !== 'stripe') { code.value = style; color.value = style; }
-        pick(style);
+        if (value !== 'stripe') { code.value = value; color.value = value; }
+        pick(value);
       });
-      box.append(el);
       return el;
-    });
+    }
+    const swatches = tenant.presets.map(([message, value]) => swatch(value, t(message)));
+    box.append(...swatches);
+    const custom = new Map<string, {swatch:HTMLButtonElement; remove:HTMLButtonElement}>();
+    const fallbackFocus = (disabled: boolean) => (prefix && disabled ? adminPanel : code).focus();
+    function syncColors(disabled: boolean, removeDisabled: boolean) {
+      if (custom.size === savedColors.size && [...custom.keys()].every(value => savedColors.has(value))) {
+        savedField.hidden = !savedColors.size; return;
+      }
+      const focused = shadow.activeElement;
+      let restore: {value:string; part:'swatch' | 'remove'} | undefined;
+      for (const [value, entry] of custom) {
+        if (focused === entry.swatch) restore = {value, part:'swatch'};
+        if (focused === entry.remove) restore = {value, part:'remove'};
+      }
+      const restoreControl = restore && savedColors.has(restore.value) &&
+        !(restore.part === 'swatch' ? disabled : removeDisabled);
+      if (restore && !restoreControl) fallbackFocus(disabled);
+      savedField.hidden = !savedColors.size;
+      custom.clear();
+      const cells = [...savedColors].sort().map(value => {
+        const cell = document.createElement('span'), button = swatch(value, t('useSavedColor', value));
+        const remove = document.createElement('button');
+        cell.className = 'saved-color'; remove.className = 'palette-remove';
+        remove.type = 'button'; remove.textContent = '×'; remove.title = removeLabel(value);
+        remove.setAttribute('aria-label', remove.title);
+        remove.addEventListener('click', async () => {
+          if (!storageReady || remove.disabled) return;
+          if (shadow.activeElement === remove) fallbackFocus(code.disabled);
+          remove.disabled = true; note.hidden = true;
+          try {
+            await chrome.storage.local.remove(paletteKey + value);
+          } catch {
+            note.textContent = t('removeSavedColorFailed'); note.hidden = false;
+            remove.disabled = false;
+          }
+        });
+        cell.append(button, remove); custom.set(value, {swatch:button, remove});
+        return cell;
+      });
+      savedBox.replaceChildren(...cells);
+      if (restore && restoreControl) custom.get(restore.value)?.[restore.part].focus();
+    }
     color.addEventListener('input', () => { code.value = color.value.toUpperCase(); pick(code.value); });
     code.addEventListener('input', () => {
       const style = code.value.trim().toUpperCase();
@@ -247,18 +312,23 @@
       pick(style);
     });
     return {
-      show(style: string) { code.value = style === 'stripe' ? '#1565C0' : style; color.value = code.value; },
-      state(style: string | null, disabled: boolean) {
+      show(style: string) { code.value = style === 'stripe' ? '#1565C0' : style; color.value = code.value; note.hidden = true; },
+      state(style: string | null, disabled: boolean, removeDisabled = disabled) {
         color.disabled = code.disabled = disabled;
-        for (const el of swatches) { el.disabled = disabled; el.setAttribute('aria-pressed', String(el.dataset.style === style)); }
+        syncColors(disabled, removeDisabled);
+        for (const el of [...swatches, ...[...custom.values()].map(item => item.swatch)]) {
+          el.disabled = disabled;
+          el.setAttribute('aria-pressed', String(el.dataset.style === style));
+        }
+        for (const entry of custom.values()) entry.remove.disabled = removeDisabled || !storageReady;
       }
     };
   }
-  const style = stylePicker(find('.presets'), picker, hex, value => {
+  const style = stylePicker('', picker, hex, value => {
     if (!edit || edit.stale || edit.busy) return;
     edit.style = value; updatePanel();
   });
-  const adminStyle = stylePicker(find('.admin-presets'), find<HTMLInputElement>('.admin-color'), find<HTMLInputElement>('.admin-hex'), value => {
+  const adminStyle = stylePicker('admin-', find<HTMLInputElement>('.admin-color'), find<HTMLInputElement>('.admin-hex'), value => {
     if (!admin || admin.stale || admin.busy) return;
     admin.style = value; admin.picked = true; admin.done = ''; updateAdmin();
   });
@@ -315,31 +385,61 @@
       const li = make('li', 'tenant-row'), main = make('label', 'row-main');
       const check = make('input', 'row-check') as HTMLInputElement, chip = make('span', 'chip'), text = make('span', 'row-text');
       const code = make('code', 'row-domain'), name = make('span', 'row-name'), note = make('span', 'row-note');
+      const directory = make('span', 'row-directory');
       const editButton = make('button', 'row-edit') as HTMLButtonElement;
+      const switchButton = make('button', 'row-switch') as HTMLButtonElement;
       check.type = 'checkbox'; check.setAttribute('aria-label', t('selectRow', domain));
       chip.setAttribute('aria-hidden', 'true'); code.textContent = domain;
-      editButton.type = 'button'; editButton.textContent = t('edit'); editButton.setAttribute('aria-label', t('editRow', domain));
+      editButton.type = switchButton.type = 'button';
+      editButton.innerHTML = icon('<path d="m3 10.5-.5 3 3-.5 8-8-2.5-2.5zM9.5 4l2.5 2.5"/>');
+      switchButton.innerHTML = icon('<path d="M2.5 5h11m-3-3 3 3-3 3M13.5 11h-11m3-3-3 3 3 3"/>');
+      editButton.title = t('editRow', domain); editButton.setAttribute('aria-label', editButton.title);
+      switchButton.title = t('switchRowHelp', domain); switchButton.setAttribute('aria-label', t('switchRow', domain));
       check.addEventListener('change', () => {
         if (!admin || admin.stale || admin.busy || admin.target) return;
         if (check.checked) admin.selected.add(domain); else admin.selected.delete(domain);
-        admin.done = ''; updateAdmin();
+        admin.note = admin.done = ''; updateAdmin();
       });
       editButton.addEventListener('click', () => startEdit(domain));
-      text.append(code, name, note); main.append(check, chip, text); li.append(main, editButton);
-      rows.set(domain, {check, chip, name, note, edit:editButton});
+      switchButton.addEventListener('click', () => switchDirectory(domain));
+      text.append(code, directory, name, note); main.append(check, chip, text); li.append(main, editButton, switchButton);
+      rows.set(domain, {li, check, chip, directory, name, note, edit:editButton, switchTo:switchButton});
       return li;
     });
     list.replaceChildren(...items);
-    find('.empty').hidden = items.length > 0;
   }
+  function switchDirectory(domain: string) {
+    transition();
+    const a = admin;
+    if (!a || a.stale || a.busy || a.target || (a.picked && a.selected.size) || !current?.domain ||
+        current.domain === domain || tenant.domain(domain) !== domain || rows.get(domain)?.li.hidden !== false ||
+        !prefs.has(domain) || tenant.sig(prefs.get(domain)) !== a.base.get(domain)) return;
+    // The URL requests navigation only. The new page still verifies identity from the Portal account area.
+    closeAdmin(false);
+    location.assign('https://portal.azure.com/' + encodeURIComponent(domain));
+  }
+  const fold = (value: string) => value.normalize('NFKC').toLowerCase();
+  const match = (domain: string, query: string) => !query ||
+    [domain, directoryNames.get(domain) ?? '', prefs.get(domain)?.name ?? ''].some(value => fold(value).includes(query));
   function updateAdmin() {
     const a = admin;
     if (!a) return;
     const changed = (domain: string) => !a.busy && tenant.sig(prefs.get(domain)) !== a.base.get(domain);
-    const targets = a.target ? [a.target] : [...a.selected].sort();
-    const conflict = targets.some(changed);
     const lock = a.stale || a.busy;
     const valid = validStyle(a.style);
+    const query = fold(search.value.trim());
+    let visibleRows = 0;
+    for (const [domain, row] of rows) {
+      const name = directoryNames.get(domain) ?? '';
+      row.directory.textContent = name; row.directory.hidden = !name;
+      row.li.hidden = !match(domain, query);
+      if (row.li.hidden) a.selected.delete(domain); else visibleRows++;
+    }
+    search.disabled = lock || !!a.target;
+    emptyList.hidden = visibleRows > 0;
+    emptyList.textContent = t(rows.size ? 'noSearchResults' : 'emptyList');
+    const targets = a.target ? [a.target] : [...a.selected].sort();
+    const conflict = targets.some(changed);
     for (const [domain, row] of rows) {
       const saved = prefs.get(domain), moved = changed(domain);
       const preview = !moved && (a.target === domain || (!a.target && a.picked && a.selected.has(domain)));
@@ -351,6 +451,7 @@
       row.note.hidden = !row.note.textContent;
       row.check.checked = a.selected.has(domain);
       row.check.disabled = row.edit.disabled = lock || !!a.target || moved;
+      row.switchTo.disabled = row.edit.disabled || domain === current?.domain || (a.picked && a.selected.size > 0);
     }
     editorTarget.textContent = a.target ? t('editTarget', a.target) :
       targets.length ? t('bulkTargets', targets.length, targets.join(', ')) : t('bulkNone');
@@ -358,7 +459,7 @@
     adminSave.textContent = a.target ? t('save') : t('applySelected', targets.length);
     const off = lock || !targets.length;
     adminName.disabled = off;
-    adminStyle.state(a.target || a.picked ? a.style : null, off);
+    adminStyle.state(a.target || a.picked ? a.style : null, off, lock);
     adminSave.disabled = off || conflict || !valid || (!a.target && !a.picked) || !storageReady;
     adminRemove.disabled = off || conflict || !storageReady;
     adminMessage.textContent = a.note || (a.stale ? STALE : conflict ? CONFLICT : !valid ? INVALID : a.done);
@@ -420,6 +521,17 @@
     if (edit && !tenant.same(edit.context,next)) edit.stale = true;
     if (admin && !tenant.same(admin.context,next)) admin.stale = true;
     current = next;
+    if (storageReady && next?.domain && next.name && prefs.has(next.domain)) {
+      const name = next.name.slice(0, 256);
+      // Storage changes from another tab are not new observations of this tab's Portal.
+      if (observedDirectoryNames.get(next.domain) !== name) {
+        observedDirectoryNames.set(next.domain, name);
+        if (directoryNames.get(next.domain) !== name) {
+          directoryNames.set(next.domain, name);
+          void chrome.storage.local.set({[directoryNameKey + next.domain]:name}).catch(() => {});
+        }
+      }
+    }
     render();
   }
   function schedule() {
@@ -456,7 +568,7 @@
     sync(); if (!current || current.domain === null || !storageReady) return;
     admin = {context:current, base:new Map([...prefs].map(([domain, pref]) => [domain, tenant.sig(pref)])),
       selected:new Set(), target:null, style:'#1565C0', picked:false, stale:false, busy:false, note:'', done:''};
-    adminStyle.show(admin.style); buildRows();
+    search.value = ''; adminStyle.show(admin.style); buildRows();
     adminPanel.hidden = false; adminButton.setAttribute('aria-expanded','true');
     updateAdmin(); adminPanel.focus();
   });
@@ -485,6 +597,7 @@
     admin.target = null; admin.picked = false; admin.done = ''; updateAdmin();
   });
   adminName.addEventListener('input', () => updateAdmin());
+  search.addEventListener('input', () => { if (admin) admin.note = ''; updateAdmin(); });
   shadow.addEventListener('keydown', event => {
     if ((event as KeyboardEvent).key !== 'Escape' || !(edit || admin || !moreMenu.hidden)) return;
     event.stopPropagation();
@@ -505,9 +618,18 @@
       if (!live()) return 'stale';
       if ([...next.keys()].some(domain => tenant.sig(stored[key(domain)]) !== (base.get(domain) ?? '-'))) return 'conflict';
       const removed = [...next].filter(([, value]) => !value).map(([domain]) => key(domain));
-      const written = Object.fromEntries([...next].filter(([, value]) => value).map(([domain, value]) => [key(domain), value]));
+      const written: Record<string,unknown> = Object.fromEntries([...next].filter(([, value]) => value).map(([domain, value]) => [key(domain), value]));
+      for (const [domain, value] of next) {
+        const color = value?.style.toUpperCase(), before = stored[key(domain)];
+        if (color && customColor(color) && !savedColors.has(color) &&
+            (!tenant.valid(before) || before.style.toUpperCase() !== color)) written[paletteKey + color] = true;
+      }
       // A domain-specific key also prevents concurrent writes to other tenant entries from being lost.
-      if (removed.length) await chrome.storage.local.remove(removed);
+      if (removed.length) {
+        const clearedNames = [...next].filter(([domain, value]) => !value && directoryNames.has(domain))
+          .map(([domain]) => directoryNameKey + domain);
+        await chrome.storage.local.remove([...removed, ...clearedNames]);
+      }
       if (Object.keys(written).length) await chrome.storage.local.set(written);
       for (const [domain, value] of next) if (value) prefs.set(domain, value); else prefs.delete(domain);
       return 'ok';
@@ -555,8 +677,15 @@
       next.set(domain, value);
     }
     a.busy = true; a.note = a.done = ''; updateAdmin();
-    const result = await commit(a.base, next, () => admin === a && !a.stale && tenant.same(a.context, read()));
+    let selectionChanged = false;
+    const result = await commit(a.base, next, () => {
+      if (admin !== a || a.stale || !tenant.same(a.context, read())) return false;
+      const query = fold(search.value.trim());
+      selectionChanged = !a.target && domains.some(domain => !a.selected.has(domain) || !match(domain, query));
+      return !selectionChanged;
+    });
     a.busy = false;
+    if (selectionChanged) { a.note = t('selectionChanged'); updateAdmin(); return; }
     if (result === 'ok') {
       for (const [domain, value] of next) {
         if (value) a.base.set(domain, tenant.sig(value)); else { a.base.delete(domain); a.selected.delete(domain); }
@@ -575,10 +704,25 @@
   adminRemove.addEventListener('click', () => void apply(true));
 
   function put(key: string, value: unknown) {
+    if (key.startsWith(directoryNameKey)) {
+      const domain = key.slice(directoryNameKey.length);
+      if (tenant.domain(domain) !== domain) return;
+      if (typeof value === 'string' && value.length <= 256 && value.trim()) directoryNames.set(domain, value);
+      else directoryNames.delete(domain);
+      return;
+    }
+    if (key.startsWith(paletteKey)) {
+      const color = key.slice(paletteKey.length);
+      if (color === color.toUpperCase() && customColor(color)) {
+        if (value === true) savedColors.add(color); else savedColors.delete(color);
+      }
+      return;
+    }
     if (!key.startsWith(tenant.key)) return;
     const domain = key.slice(tenant.key.length);
     if (tenant.domain(domain) !== domain) return;
-    if (tenant.valid(value)) prefs.set(domain,value); else prefs.delete(domain);
+    if (tenant.valid(value)) prefs.set(domain,value);
+    else { prefs.delete(domain); observedDirectoryNames.delete(domain); }
   }
   const duringLoad = new Map<string,unknown>();
   chrome.storage.onChanged.addListener((changes,area) => {

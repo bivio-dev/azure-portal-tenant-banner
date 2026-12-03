@@ -27,6 +27,10 @@ A Chrome extension that shows the current Azure Portal directory (tenant) in a b
 - It depends on the Portal's page structure, which Microsoft can change. If the directory cannot be verified, the banner shows the unverified state or is hidden when the account control is unavailable.
 - Colors are per directory, not per subscription.
 
+In **Manage**, search by directory name, domain, or your label. The pencil edits settings; the arrows open the selected directory in the same tab and may prompt you to sign in. For previously saved entries, the directory name becomes searchable after you visit that directory.
+
+Custom colors are added to the palette when saved to a directory. You can remove a color from the palette without changing directories that already use it.
+
 ## Install
 
 [Install from the Chrome Web Store](https://chromewebstore.google.com/detail/clmgfmijlpccnehlhniccegfoccafbli). For local development, build from source and load it unpacked:
@@ -45,8 +49,8 @@ To update, pull the latest source, run `bun run build` again, and reload the ext
 ## Privacy and permissions
 
 - **Permission:** `storage` only. The content script runs only on `https://portal.azure.com/*`.
-- **Storage:** labels and colors are saved in this Chrome profile with `chrome.storage.local`. They are not synced.
-- **No outbound requests:** the extension makes no network requests and collects no analytics. It does not read cookies or authentication tokens, and it does not call Azure APIs.
+- **Storage:** registered directory names, labels and colors are saved in this Chrome profile with `chrome.storage.local`. They are not synced.
+- **No outbound requests:** the extension collects no analytics and does not make background requests. Switching directories opens a page on Azure Portal at your request. It does not read cookies or authentication tokens, and it does not call Azure APIs.
 
 ## Development
 

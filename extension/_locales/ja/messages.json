@@ -44,6 +44,28 @@
   "colorCode": {
     "message": "カラーコード"
   },
+  "savedColors": {
+    "message": "保存した任意色"
+  },
+  "useSavedColor": {
+    "message": "任意色 $COLOR$ を選択",
+    "placeholders": {
+      "color": {
+        "content": "$1"
+      }
+    }
+  },
+  "removeSavedColor": {
+    "message": "任意色 $COLOR$ をパレットから削除",
+    "placeholders": {
+      "color": {
+        "content": "$1"
+      }
+    }
+  },
+  "removeSavedColorFailed": {
+    "message": "任意色を削除できませんでした。もう一度お試しください。"
+  },
   "save": {
     "message": "保存"
   },
@@ -90,6 +112,31 @@
   },
   "edit": {
     "message": "編集"
+  },
+  "searchTenants": {
+    "message": "ディレクトリ名・ドメイン・表示名で検索"
+  },
+  "selectionChanged": {
+    "message": "検索結果が変わったため、色は保存しませんでした。対象を選び直してください。"
+  },
+  "noSearchResults": {
+    "message": "一致するディレクトリがありません。"
+  },
+  "switchRow": {
+    "message": "$DOMAIN$ に切り替え",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "switchRowHelp": {
+    "message": "このタブで Azure Portal の $DOMAIN$ を開きます。再ログインが必要な場合があります。",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
   },
   "editRow": {
     "message": "$DOMAIN$ を個別に編集",
