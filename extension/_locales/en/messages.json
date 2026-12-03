@@ -91,6 +91,28 @@
   "edit": {
     "message": "Edit"
   },
+  "searchTenants": {
+    "message": "Search directory name, domain, or label"
+  },
+  "noSearchResults": {
+    "message": "No matching directories."
+  },
+  "switchRow": {
+    "message": "Switch to $DOMAIN$",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "switchRowHelp": {
+    "message": "Open $DOMAIN$ in Azure Portal in this tab. You may need to sign in again.",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
   "editRow": {
     "message": "Edit $DOMAIN$",
     "placeholders": {

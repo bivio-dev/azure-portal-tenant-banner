@@ -84,18 +84,18 @@
     .admin-panel { position:static; inset:auto; width:auto; max-height:100%; display:flex; flex-direction:column; pointer-events:auto; }
     .admin-panel > * { flex:none; }
     .admin-panel > .tenant-list { flex:0 1 auto; min-height:3.5rem; }
-    .admin-panel > .tenant-list:has(> li:nth-child(2)) { min-height:6.5rem; }
-    .tenant-list:not(:has(> li)) { display:none; }
+    .admin-panel > .tenant-list:has(> li:nth-child(2 of :not([hidden]))) { min-height:6.5rem; }
+    .tenant-list:not(:has(> li:not([hidden]))) { display:none; }
     .popover :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
     .head { display:flex; align-items:center; gap:8px; color:var(--accent); }
     .head h2 { margin:0; font-size:15px; font-weight:600; color:var(--text); }
     .target,.editor-target { margin:0; padding:6px 10px; border-radius:4px; background:var(--subtle); font-size:12px; overflow-wrap:anywhere; }
     .note { margin:0; font-size:12px; color:var(--muted); }
     .field { display:grid; gap:6px; } .label { font-size:12px; font-weight:600; color:var(--muted); }
-    .name,.hex { height:32px; padding:0 10px; border-radius:4px; color:var(--text); background:var(--surface);
+    .name,.hex,.tenant-search { height:32px; padding:0 10px; border-radius:4px; color:var(--text); background:var(--surface);
       border:1px solid var(--stroke); border-bottom-color:var(--muted); }
     .name { display:block; width:100%; } .hex { width:8.5em; font-family:var(--mono); }
-    .name:focus,.hex:focus { border-bottom:2px solid var(--accent); }
+    .name:focus,.hex:focus,.tenant-search:focus { border-bottom:2px solid var(--accent); }
     .presets,.custom,.actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
     .swatch { width:28px; height:28px; padding:0; border-radius:4px; border:1px solid rgb(0 0 0 / .25); }
     .swatch[aria-pressed=true] { outline:2px solid var(--accent); outline-offset:2px; box-shadow:inset 0 0 0 2px var(--surface); }
@@ -105,13 +105,13 @@
       background:color-mix(in srgb,var(--danger) 10%,var(--surface)); }
     .error.ok { border-inline-start-color:var(--ok); background:color-mix(in srgb,var(--ok) 10%,var(--surface)); }
     .actions { padding-top:4px; } .push { margin-inline-start:auto; }
-    .actions button,.row-edit { min-height:32px; padding:0 14px; border-radius:4px; font-weight:600;
+    .actions button,.row-edit,.row-switch { min-height:32px; padding:0 14px; border-radius:4px; font-weight:600;
       color:var(--text); background:var(--surface); border:1px solid var(--stroke); }
-    :is(.actions button,.row-edit):hover:not(:disabled) { background:var(--subtle); }
+    :is(.actions button,.row-edit,.row-switch):hover:not(:disabled) { background:var(--subtle); }
     .actions .primary { color:#fff; background:var(--brand); border-color:transparent; }
     .actions .primary:hover:not(:disabled) { background:var(--brand-hover); }
     .actions .danger { color:var(--danger); }
-    :is(.actions button,.row-edit):disabled { opacity:.45; }
+    :is(.actions button,.row-edit,.row-switch):disabled { opacity:.45; }
 
     .tenant-list { list-style:none; margin:0; padding:4px; display:grid; align-content:start; gap:2px; overflow:auto;
       border:1px solid var(--stroke); border-radius:6px; }
@@ -124,7 +124,9 @@
     .row-domain { font:600 13px/1.3 var(--mono); overflow-wrap:anywhere; }
     .row-name { font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
     .row-note { font-size:11px; font-weight:600; color:var(--accent); } .row-note.warn { color:var(--danger); }
-    .row-edit { flex:none; min-height:28px; padding:0 10px; }
+    .row-edit,.row-switch { flex:none; display:grid; place-items:center; width:30px; height:30px; min-height:30px; padding:0; }
+    .tenant-search { width:100%; min-width:0; }
+    .row-directory { font-size:12px; overflow-wrap:anywhere; }
     .editor { display:grid; gap:10px; padding:12px; border-radius:6px; border:1px solid var(--stroke); }
     /* A long bulk target list scrolls inside its own few lines instead of pushing the tenant list away. */
     .editor-target { background:transparent; padding:0; font-weight:600; font-size:13px; max-height:4.2em; overflow:auto; }
@@ -175,6 +177,7 @@
           <div class="head">${icon('<path d="M6 4.5h7.5M6 8h7.5M6 11.5h7.5"/><circle cx="3" cy="4.5" r=".7"/><circle cx="3" cy="8" r=".7"/><circle cx="3" cy="11.5" r=".7"/>')}
             <h2>${h('managerTitle')}</h2></div>
           <p class="note">${h('managerNote')}</p>
+          <input class="tenant-search" type="search" aria-label="${h('searchTenants')}" placeholder="${h('searchTenants')}" autocomplete="off">
           <ul class="tenant-list" aria-label="${h('listLabel')}"></ul>
           <p class="note empty" hidden>${h('emptyList')}</p>
           <div class="editor">
@@ -207,6 +210,7 @@
   const save = find<HTMLButtonElement>('.save'), remove = find<HTMLButtonElement>('.remove'), error = find('.error');
   const badge = find('.badge'), manageLabel = find('.manage-label'), plusIcon = find('.icon-plus'), settingsIcon = find('.icon-settings');
   const adminButton = find<HTMLButtonElement>('.admin'), adminPanel = find('.admin-panel'), list = find('.tenant-list');
+  const search = find<HTMLInputElement>('.tenant-search'), emptyList = find('.empty');
   const editorTarget = find('.editor-target'), adminNameField = find('.admin-name-field'), adminName = find<HTMLInputElement>('.admin-name');
   const adminSave = find<HTMLButtonElement>('.admin-save'), adminRemove = find<HTMLButtonElement>('.admin-remove');
   const adminCancel = find<HTMLButtonElement>('.admin-cancel'), adminMessage = find('.admin-message');
@@ -218,9 +222,11 @@
   type Edit = {context:VerifiedContext; base:string; style:string; stale:boolean; busy:boolean; note:string};
   type Admin = {context:VerifiedContext; base:Map<string,string>; selected:Set<string>; target:string | null;
     style:string; picked:boolean; stale:boolean; busy:boolean; note:string; done:string};
-  type Row = {check:HTMLInputElement; chip:HTMLElement; name:HTMLElement; note:HTMLElement; edit:HTMLButtonElement};
+  type Row = {li:HTMLElement; check:HTMLInputElement; chip:HTMLElement; directory:HTMLElement; name:HTMLElement; note:HTMLElement; edit:HTMLButtonElement; switchTo:HTMLButtonElement};
   const prefs = new Map<string,TenantPreference>();
   const rows = new Map<string,Row>();
+  const directoryNameKey = 'azureTenantBannerDirectory:';
+  const directoryNames = new Map<string,string>();
   let current: TenantContext | null = null;
   let edit: Edit | null = null;
   let admin: Admin | null = null;
@@ -315,31 +321,59 @@
       const li = make('li', 'tenant-row'), main = make('label', 'row-main');
       const check = make('input', 'row-check') as HTMLInputElement, chip = make('span', 'chip'), text = make('span', 'row-text');
       const code = make('code', 'row-domain'), name = make('span', 'row-name'), note = make('span', 'row-note');
+      const directory = make('span', 'row-directory');
       const editButton = make('button', 'row-edit') as HTMLButtonElement;
+      const switchButton = make('button', 'row-switch') as HTMLButtonElement;
       check.type = 'checkbox'; check.setAttribute('aria-label', t('selectRow', domain));
       chip.setAttribute('aria-hidden', 'true'); code.textContent = domain;
-      editButton.type = 'button'; editButton.textContent = t('edit'); editButton.setAttribute('aria-label', t('editRow', domain));
+      editButton.type = switchButton.type = 'button';
+      editButton.innerHTML = icon('<path d="m3 10.5-.5 3 3-.5 8-8-2.5-2.5zM9.5 4l2.5 2.5"/>');
+      switchButton.innerHTML = icon('<path d="M2.5 5h11m-3-3 3 3-3 3M13.5 11h-11m3-3-3 3 3 3"/>');
+      editButton.title = t('editRow', domain); editButton.setAttribute('aria-label', editButton.title);
+      switchButton.title = t('switchRowHelp', domain); switchButton.setAttribute('aria-label', t('switchRow', domain));
       check.addEventListener('change', () => {
         if (!admin || admin.stale || admin.busy || admin.target) return;
         if (check.checked) admin.selected.add(domain); else admin.selected.delete(domain);
         admin.done = ''; updateAdmin();
       });
       editButton.addEventListener('click', () => startEdit(domain));
-      text.append(code, name, note); main.append(check, chip, text); li.append(main, editButton);
-      rows.set(domain, {check, chip, name, note, edit:editButton});
+      switchButton.addEventListener('click', () => switchDirectory(domain));
+      text.append(code, directory, name, note); main.append(check, chip, text); li.append(main, editButton, switchButton);
+      rows.set(domain, {li, check, chip, directory, name, note, edit:editButton, switchTo:switchButton});
       return li;
     });
     list.replaceChildren(...items);
-    find('.empty').hidden = items.length > 0;
+  }
+  function switchDirectory(domain: string) {
+    transition();
+    const a = admin;
+    if (!a || a.stale || a.busy || a.target || (a.picked && a.selected.size) || !current?.domain ||
+        current.domain === domain || tenant.domain(domain) !== domain || rows.get(domain)?.li.hidden !== false ||
+        !prefs.has(domain) || tenant.sig(prefs.get(domain)) !== a.base.get(domain)) return;
+    // The URL requests navigation only. The new page still verifies identity from the Portal account area.
+    closeAdmin(false);
+    location.assign('https://portal.azure.com/' + encodeURIComponent(domain));
   }
   function updateAdmin() {
     const a = admin;
     if (!a) return;
     const changed = (domain: string) => !a.busy && tenant.sig(prefs.get(domain)) !== a.base.get(domain);
-    const targets = a.target ? [a.target] : [...a.selected].sort();
-    const conflict = targets.some(changed);
     const lock = a.stale || a.busy;
     const valid = validStyle(a.style);
+    const fold = (value: string) => value.normalize('NFKC').toLowerCase();
+    const query = fold(search.value.trim());
+    let visibleRows = 0;
+    for (const [domain, row] of rows) {
+      const name = directoryNames.get(domain) ?? '';
+      row.directory.textContent = name; row.directory.hidden = !name;
+      row.li.hidden = !!query && ![domain, name, prefs.get(domain)?.name ?? ''].some(value => fold(value).includes(query));
+      if (row.li.hidden) a.selected.delete(domain); else visibleRows++;
+    }
+    search.disabled = lock || !!a.target;
+    emptyList.hidden = visibleRows > 0;
+    emptyList.textContent = t(rows.size ? 'noSearchResults' : 'emptyList');
+    const targets = a.target ? [a.target] : [...a.selected].sort();
+    const conflict = targets.some(changed);
     for (const [domain, row] of rows) {
       const saved = prefs.get(domain), moved = changed(domain);
       const preview = !moved && (a.target === domain || (!a.target && a.picked && a.selected.has(domain)));
@@ -351,6 +385,7 @@
       row.note.hidden = !row.note.textContent;
       row.check.checked = a.selected.has(domain);
       row.check.disabled = row.edit.disabled = lock || !!a.target || moved;
+      row.switchTo.disabled = row.edit.disabled || domain === current?.domain || (a.picked && a.selected.size > 0);
     }
     editorTarget.textContent = a.target ? t('editTarget', a.target) :
       targets.length ? t('bulkTargets', targets.length, targets.join(', ')) : t('bulkNone');
@@ -420,6 +455,13 @@
     if (edit && !tenant.same(edit.context,next)) edit.stale = true;
     if (admin && !tenant.same(admin.context,next)) admin.stale = true;
     current = next;
+    if (storageReady && next?.domain && next.name && prefs.has(next.domain)) {
+      const name = next.name.slice(0, 256);
+      if (directoryNames.get(next.domain) !== name) {
+        directoryNames.set(next.domain, name);
+        void chrome.storage.local.set({[directoryNameKey + next.domain]:name}).catch(() => {});
+      }
+    }
     render();
   }
   function schedule() {
@@ -456,7 +498,7 @@
     sync(); if (!current || current.domain === null || !storageReady) return;
     admin = {context:current, base:new Map([...prefs].map(([domain, pref]) => [domain, tenant.sig(pref)])),
       selected:new Set(), target:null, style:'#1565C0', picked:false, stale:false, busy:false, note:'', done:''};
-    adminStyle.show(admin.style); buildRows();
+    search.value = ''; adminStyle.show(admin.style); buildRows();
     adminPanel.hidden = false; adminButton.setAttribute('aria-expanded','true');
     updateAdmin(); adminPanel.focus();
   });
@@ -485,6 +527,7 @@
     admin.target = null; admin.picked = false; admin.done = ''; updateAdmin();
   });
   adminName.addEventListener('input', () => updateAdmin());
+  search.addEventListener('input', () => updateAdmin());
   shadow.addEventListener('keydown', event => {
     if ((event as KeyboardEvent).key !== 'Escape' || !(edit || admin || !moreMenu.hidden)) return;
     event.stopPropagation();
@@ -507,7 +550,11 @@
       const removed = [...next].filter(([, value]) => !value).map(([domain]) => key(domain));
       const written = Object.fromEntries([...next].filter(([, value]) => value).map(([domain, value]) => [key(domain), value]));
       // A domain-specific key also prevents concurrent writes to other tenant entries from being lost.
-      if (removed.length) await chrome.storage.local.remove(removed);
+      if (removed.length) {
+        const clearedNames = [...next].filter(([domain, value]) => !value && directoryNames.has(domain))
+          .map(([domain]) => directoryNameKey + domain);
+        await chrome.storage.local.remove([...removed, ...clearedNames]);
+      }
       if (Object.keys(written).length) await chrome.storage.local.set(written);
       for (const [domain, value] of next) if (value) prefs.set(domain, value); else prefs.delete(domain);
       return 'ok';
@@ -575,6 +622,13 @@
   adminRemove.addEventListener('click', () => void apply(true));
 
   function put(key: string, value: unknown) {
+    if (key.startsWith(directoryNameKey)) {
+      const domain = key.slice(directoryNameKey.length);
+      if (tenant.domain(domain) !== domain) return;
+      if (typeof value === 'string' && value.length <= 256 && value.trim()) directoryNames.set(domain, value);
+      else directoryNames.delete(domain);
+      return;
+    }
     if (!key.startsWith(tenant.key)) return;
     const domain = key.slice(tenant.key.length);
     if (tenant.domain(domain) !== domain) return;

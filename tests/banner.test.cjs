@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
+const directoryKey = domain => 'azureTenantBannerDirectory:' + domain;
 const base = path.join(__dirname,'..','extension');
 const tenant = require('./fixture.cjs');
 const locales = Object.fromEntries(['en','ja'].map(lang =>
@@ -50,11 +51,11 @@ function createFixture({seed = {}, getPrefs, onGet, lang = 'ja'} = {}) {
   const originalSheet={};
   const a={header:{},account:{},domain:'a.example.com',name:'A'}, b={...a,domain:'b.example.com',name:'B'};
   let live=a;
-  const store={...seed}, writes=[], log=[], windows={}, changed=[];
+  const store={...seed}, writes=[], log=[], windows={}, changed=[], navigated=[];
   const notify = changes => queueMicrotask(() => changed.forEach(fn => fn(changes,'local')));
   const pick = keys => keys == null ? {...store} : Object.fromEntries([keys].flat().filter(k => k in store).map(k => [k,store[k]]));
   const sandbox={
-    URL, queueMicrotask, console, location:{origin:'https://portal.azure.com',href:'https://portal.azure.com/'},
+    URL, queueMicrotask, console, location:{origin:'https://portal.azure.com',href:'https://portal.azure.com/',assign:url=>navigated.push(url)},
     AzureTenantBanner:{...tenant,read:()=>live},
     CSSStyleSheet: class {replaceSync(css){this.css=css;}},
     MutationObserver:class {observe(){}},
@@ -63,9 +64,10 @@ function createFixture({seed = {}, getPrefs, onGet, lang = 'ja'} = {}) {
       createElement:tag=>{ if (tag==='div') return element('host'); const el=new El(tag); created.push(el); return el; }},
     chrome:{i18n:i18n(lang), storage:{onChanged:{addListener(fn){changed.push(fn);}},local:{
       get:getPrefs || (async keys=>{ await onGet?.(); return pick(keys); }),
-      set:async values=>{ writes.push('set'); log.push(['set',Object.keys(values)]); Object.assign(store,values);
+      set:async values=>{ const keys=Object.keys(values).filter(k=>k.startsWith(tenant.key));
+        if (keys.length) { writes.push('set'); log.push(['set',keys]); } Object.assign(store,values);
         notify(Object.fromEntries(Object.entries(values).map(([k,v])=>[k,{newValue:v}]))); },
-      remove:async keys=>{ writes.push('delete'); log.push(['delete',[keys].flat()]);
+      remove:async keys=>{ writes.push('delete'); log.push(['delete',[keys].flat().filter(k=>k.startsWith(tenant.key))]);
         for (const k of [keys].flat()) delete store[k]; notify(Object.fromEntries([keys].flat().map(k=>[k,{}]))); }
     }}}
   };
@@ -73,11 +75,11 @@ function createFixture({seed = {}, getPrefs, onGet, lang = 'ja'} = {}) {
   const swatch = (title, group) => created.filter(el => el.className === 'swatch' && el.title === title)[group === 'admin' ? 1 : 0];
   function rows() {
     return Object.fromEntries(element('.tenant-list').children.map(li => {
-      const [main, edit] = li.children, [check, chip, text] = main.children, [domain, name, note] = text.children;
-      return [domain.textContent, {check, chip, name, note, edit, select(on = true) { check.checked = on; check.fire('change'); }}];
+      const [main, edit, switchTo] = li.children, [check, chip, text] = main.children, [domain, directory, name, note] = text.children;
+      return [domain.textContent, {li, check, chip, directory, name, note, edit, switchTo, select(on = true) { check.checked = on; check.fire('change'); }}];
     }));
   }
-  return {a,b,root,shadow,windows,document:sandbox.document,originalSheet,store,writes,log,element,swatch,rows,
+  return {a,b,root,shadow,windows,document:sandbox.document,originalSheet,store,writes,log,element,swatch,rows,navigated,
     press:key=>element(key).fire('click'),
     external(key,value) { if (value === undefined) delete store[key]; else store[key]=value; notify({[key]:{newValue:value}}); },
     changeDirectory(next) {live=next; windows.hashchange();},
@@ -272,7 +274,7 @@ test('a write racing in just before save is detected from storage, not overwritt
   assert.deepEqual(plain(f.store[K('a.example.com')]),pref('A newer','#000000'));
 });
 
-test('switching tenants while the manager is open never saves or deletes', async () => {
+test('switching tenants while the manager is open never saves or deletes preferences', async () => {
   let during = null;
   const f=createFixture({seed:{...seeded}, onGet:()=>{ during?.(); during=null; }});
   await flush();
@@ -300,7 +302,7 @@ test('switching tenants while the manager is open never saves or deletes', async
   during=()=>f.changeDirectory(f.b);
   f.press('.admin-save'); await flush();
   assert.deepEqual(f.writes,[]);
-  assert.deepEqual(plain(f.store),seeded);
+  assert.deepEqual(plain(Object.fromEntries(Object.entries(f.store).filter(([key])=>key.startsWith(tenant.key)))),seeded);
 });
 
 const japanese = /[぀-ヿ㐀-鿿！-～]/;
@@ -396,4 +398,45 @@ test('the narrow three-dot menu mirrors the existing actions and their locks', a
   assert.equal(f.element('.more-menu').hidden, true, 'an account change closes the menu');
   assert.ok(f.element('.more').disabled && f.element('.more-manage').disabled && f.element('.more-admin').disabled);
   assert.equal(f.element('.more-manage').textContent, 'Register');
+});
+
+test('management filters verified directory names, domains and labels without hidden bulk selections', async () => {
+  const A='a.example.com', B='b.example.com';
+  const f=createFixture({seed:{[K(A)]:pref('本番','#C62828'),[K(B)]:pref('Development','#2E7D32'), [directoryKey(B)]:'Contoso Dev'}});
+  await flush();
+  assert.equal(f.store[directoryKey(A)], 'A', 'a visited registered directory name is saved locally');
+  f.press('.admin'); const rows=f.rows(), search=f.element('.tenant-search');
+  rows[A].select();
+  search.value='ＣＯＮＴＯＳＯ'; search.fire('input');
+  assert.equal(rows[A].li.hidden,true);
+  assert.equal(rows[A].check.checked,false,'a hidden row cannot be bulk edited');
+  assert.equal(rows[B].li.hidden,false);
+  assert.equal(rows[B].directory.textContent,'Contoso Dev');
+  search.value='A.EXAMPLE.COM'; search.fire('input');
+  assert.equal(rows[A].li.hidden,false);
+  assert.equal(rows[B].li.hidden,true);
+  search.value='development'; search.fire('input');
+  assert.equal(rows[B].li.hidden,false);
+  search.value='missing'; search.fire('input');
+  assert.equal(f.element('.empty').hidden,false);
+  assert.ok(f.element('.admin-save').disabled);
+});
+
+test('the switch icon requests Azure portal navigation only for another valid current row', async () => {
+  const A='a.example.com', B='b.example.com';
+  const f=createFixture({seed:{[K(A)]:pref('A','#C62828'),[K(B)]:pref('B','#2E7D32')}});
+  await flush();
+  f.press('.admin'); const rows=f.rows();
+  assert.match(rows[B].edit.innerHTML, /<svg/);
+  assert.match(rows[B].switchTo.innerHTML, /<svg/);
+  assert.ok(rows[A].switchTo.disabled);
+  rows[A].switchTo.fire('click');
+  assert.deepEqual(f.navigated,[]);
+  f.changeDirectory({...f.a, name:'', domain:null});
+  rows[B].switchTo.fire('click');
+  assert.deepEqual(f.navigated,[], 'an unverified context cannot navigate through a stale manager');
+  f.changeDirectory(f.a); f.press('.admin-close'); f.press('.admin');
+  f.rows()[B].switchTo.click();
+  assert.deepEqual(f.navigated,['https://portal.azure.com/b.example.com']);
+  assert.deepEqual(f.writes,[]);
 });

@@ -48,7 +48,7 @@ HTMLElement.prototype.attachShadow = function(init) {
   window.fixtureT = getMessage;
   const chrome = {i18n:{getMessage, getUILanguage:() => '${lang}'}, storage:{onChanged:{addListener(fn){ listeners.push(fn); }},local:{
     get:async keys => keys == null ? {...saved} : Object.fromEntries([keys].flat().filter(k => k in saved).map(k => [k, saved[k]])),
-    set:async values => { window.fixtureWrites.push(Object.keys(values)); Object.assign(saved, values); }
+    set:async values => { const prefs = Object.keys(values).filter(key => key.startsWith('azureTenantBanner:')); if (prefs.length) window.fixtureWrites.push(prefs); Object.assign(saved, values); }
   }}};
   const location = {origin:'https://portal.azure.com', href:'https://portal.azure.com/'};
   ${sources.join('\n')}
@@ -155,6 +155,11 @@ frame.onload = async () => {
     const domains = [...root.querySelectorAll('.row-domain')];
     check(domains.map(el => el.textContent).join() === 'example.test,other.test' && domains.every(el => el.scrollWidth <= el.clientWidth),
       'manager must list every saved domain without truncation');
+    const searchTenants = root.querySelector('.tenant-search'), tenantRows = root.querySelectorAll('.tenant-row');
+    searchTenants.value = 'other'; searchTenants.dispatchEvent(new Event('input'));
+    check(tenantRows[0].hidden && !tenantRows[1].hidden && tenantRows[1].querySelector('.row-switch').getClientRects().length > 0,
+      'manager search filters the list while keeping the two row actions visible');
+    searchTenants.value = ''; searchTenants.dispatchEvent(new Event('input'));
     root.querySelectorAll('.row-check')[1].click();
     root.querySelector('.admin-presets .swatch[data-style="#1565C0"]').click();
     root.querySelector('.admin-save').click(); await tick();
