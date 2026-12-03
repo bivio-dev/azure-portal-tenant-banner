@@ -50,10 +50,15 @@ const AzureTenantBanner = (() => {
     // Only the dedicated directory field can verify a domain. textContent reads it the same way whether or not
     // CSS renders it; whitespace is collapsed as rendered text would be.
     const text = (account.textContent ?? '').replace(/\s+/g, ' ').trim();
-    const combined = text.match(/^([^()（）\r\n]+?)\s*(?:\(([^()（）]+)\)|（([^()（）]+)）)$/);
+    const combined = text.match(/^(.+)(?:\(([^()（）]+)\)|（([^()（）]+)）)$/);
     const verified = domain(combined?.[2] ?? combined?.[3]);
     const name = combined?.[1].trim();
-    return verified && name ? {header, account, name, domain:verified} : unknown;
+    if (!verified || !name) return unknown;
+    // Parentheses can belong to the name, but two domain-shaped groups are ambiguous.
+    for (const group of name.matchAll(/\(([^()（）]+)\)|（([^()（）]+)）/g)) {
+      if (domain(group[1] ?? group[2])) return unknown;
+    }
+    return {header, account, name, domain:verified};
   }
   function valid(value: unknown): value is TenantPreference {
     if (!value || typeof value !== 'object' || !('name' in value) || !('style' in value)) return false;
