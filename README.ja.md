@@ -62,22 +62,16 @@ bun run package       # Chrome ウェブストア用 ZIP を artifacts/ に出�
 
 ### Chrome ウェブストアの更新
 
-メンテナーは既定ブランチで **Build Chrome extension package** を実行し、
-`release_tag` に `extension/manifest.json` と一致する `vMAJOR.MINOR.PATCH` を指定します。
-型チェック、テスト、Chrome表示検証、ZIPのアーティファクト登録が成功してからタグを作成します。
-同じ実行で、そのZIPを既存のストアアイテムの審査に出し、Googleの承認後に公開されます。
-入力を空欄にするとZIPの確認のみで、タグ作成・ストア提出は行いません。
-外部からリリースタグをpushした場合も、既定ブランチ上のコミットで同じ検証に合格した場合に限り提出します。
+既定ブランチへのマージで、配布対象の未リリース変更を1本の `automation/release` PRにまとめます。
+Conventional Commitsの `fix`、`perf`、`revert` はパッチ、`feat` はマイナー、`!` または `BREAKING CHANGE` フッターはメジャー更新です。squash mergeではこの形式をPRのタイトルに付けます。CI・文書だけの変更ではバージョンを上げません。既定ブランチ上のワークフローで検証したZIPをPRに掲載し、この段階ではストアに提出しません。ボット作成のPRでActionsの承認が求められる場合でも、掲載済みのZIPを確認できます。
 
-初回の自動更新前に、Google Cloudで [Chrome Web Store API](https://developer.chrome.com/docs/webstore/using-api) を有効にし、
-対象アイテムを公開できるパブリッシャーアカウントで、`https://www.googleapis.com/auth/chromewebstore` スコープのOAuthクライアントと更新トークンを用意します。
-外部向けOAuthアプリが [Testing の場合、更新トークンは7日で期限切れ](https://developers.google.com/identity/protocols/oauth2#expiration) になるため、継続運用に適した同意画面の設定にしてください。
-GitHub Actionsの `chrome-web-store` Environmentに `CWS_CLIENT_ID`、`CWS_CLIENT_SECRET`、`CWS_REFRESH_TOKEN` をSecretsとして登録し、リポジトリのファイルには書きません。
-Environmentで実行を許可する参照を既定ブランチとリリースタグに限定します。タグのRulesetで作成者を信頼できるリリース担当者に限定し、移動・削除を防ぎます。Rulesetがワークフローによるタグ作成を拒む場合はルールを緩めず、検証の成功後に権限のある担当者がタグをpushします。
-提出処理中は、デベロッパーダッシュボードで同じアイテムの下書きを変更しないでください。
+**リリースPRのマージが更新の承認です。** 手動実行は不要です。マージ直前の既定ブランチとPRの起点が一致し、マージ後の内容がプレビューと完全に一致する場合だけ進みます。PRが古い場合は更新を待ってください。古いPRをマージして提出が拒否された場合は、タグがないことを確認してバージョン更新だけを戻すPRを作り、新しいリリースPRを作成させます。拒否されたマージの再実行やタグの移動は行いません。マージした版で再検証し、ZIPを登録してからタグを作成し、Googleの審査に提出します。公開はGoogleの承認後です。
 
-提出に成功しても、Googleの承認前は公開されていません。
-ストア提出ジョブが失敗したら、ダッシュボードで状態を確認してから同じZIPで失敗ジョブを再実行します。タグは作り直しません。
+**Build Chrome extension package** の手動実行はプレビュー専用です。別途タグをpushする運用も残しており、権限のある担当者が既定ブランチ上のコミットにmanifestと一致するタグをpushすると、同じ検証後にストアへ提出されます。公開タグは移動しません。ストア提出だけが失敗したら、デベロッパーダッシュボードで確認してから失敗ジョブを再実行し、タグは作り直しません。
+
+初回は組織の方針に従って、リポジトリの **Allow GitHub Actions to create and approve pull requests** を有効にします。ワークフローはリリースPRを作りますが、承認・マージはしません。既定ブランチを保護し、リリースタグを作れる主体を信頼できる担当者と自動処理に限定します。 `chrome-web-store` Environmentは既定ブランチと許可したタグに限定します。
+
+[Chrome Web Store API](https://developer.chrome.com/docs/webstore/using-api) を有効にし、対象アイテムを公開できるパブリッシャーのOAuthクライアントと、`https://www.googleapis.com/auth/chromewebstore` スコープの更新トークンを用意します。GitHubの `chrome-web-store` Environmentに `CWS_CLIENT_ID`、`CWS_CLIENT_SECRET`、`CWS_REFRESH_TOKEN` をSecretsとして登録し、リポジトリには書きません。外部向けOAuthアプリを [Testingのままにすると更新トークンは7日で失効](https://developers.google.com/identity/protocols/oauth2#expiration) します。提出処理中は同じストアアイテムの下書きを変更しないでください。
 
 ## ライセンス
 

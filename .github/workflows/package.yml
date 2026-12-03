@@ -7,19 +7,35 @@ name: Build Chrome extension package
     tags: [v*.*.*]
   workflow_dispatch:
     inputs:
-      release_tag:
-        description: 'Exact vMAJOR.MINOR.PATCH to tag and submit after checks (blank = preview only)'
+      preview_tag:
+        description: 'Optional vMAJOR.MINOR.PATCH to validate against the manifest (preview only)'
         type: string
         required: false
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.event_name == 'push' && 'extension-release-pushes' || format('extension-check-{0}', github.run_id) }}
+  queue: max
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
   package:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
     outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      version: ${{ steps.plan.outputs.version }}
+      tree: ${{ steps.plan.outputs.tree }}
+      preview_url: ${{ steps.upload.outputs.artifact-url }}
       tag: ${{ steps.package.outputs.tag }}
       sha: ${{ steps.package.outputs.sha }}
       digest: ${{ steps.package.outputs.digest }}
@@ -35,6 +51,16 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: git merge-base --is-ancestor HEAD "refs/remotes/origin/$DEFAULT_BRANCH"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - name: Plan a release preview or verify a merged release PR
+        if: >-
+          github.event_name == 'push' && github.ref_type == 'branch' &&
+          github.ref_name == github.event.repository.default_branch &&
+          github.repository == 'bivio-dev/azure-portal-tenant-banner'
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: bun scripts/release-pr.ts plan "$DEFAULT_BRANCH"
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - name: Build and test
@@ -44,27 +70,60 @@ jobs:
       - name: Package Chrome Web Store ZIP
         id: package
         env:
-          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.preview_tag }}
+          PREVIEW: ${{ steps.plan.outputs.preview }}
         run: |
           zip_path="$(bun --silent run package)"
+          if [[ -n "$PREVIEW" ]]; then
+            mv "$zip_path" "artifacts/$PREVIEW"
+            zip_path="artifacts/$PREVIEW"
+          fi
+          echo "asset_path=$zip_path" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "digest=$(sha256sum "$zip_path" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - name: Upload packaged extension
         id: upload
-        if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+        if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' || steps.plan.outputs.mode != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          path: ${{ steps.package.outputs.path }}
+          path: ${{ steps.package.outputs.asset_path }}
           archive: false
           if-no-files-found: error
+
+  update-release-pr:
+    needs: package
+    if: needs.package.outputs.mode == 'preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.package.outputs.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - name: Open or refresh the single release PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          TESTED_SHA: ${{ needs.package.outputs.sha }}
+          TESTED_TREE: ${{ needs.package.outputs.tree }}
+          VERSION: ${{ needs.package.outputs.version }}
+          PREVIEW_URL: ${{ needs.package.outputs.preview_url }}
+        run: |
+          gh auth setup-git
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          test -n "$PREVIEW_URL"
+          bun scripts/release-pr.ts update "$DEFAULT_BRANCH" "$TESTED_SHA" "$TESTED_TREE" "$VERSION" "$PREVIEW_URL"
 
   tag-release:
     needs: package
     if: >-
-      github.event_name == 'workflow_dispatch' &&
-      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
-      inputs.release_tag != '' &&
-      inputs.release_tag == needs.package.outputs.tag &&
+      needs.package.outputs.mode == 'release' &&
+      needs.package.outputs.tag == format('v{0}', needs.package.outputs.version) &&
       github.repository == 'bivio-dev/azure-portal-tenant-banner'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -77,8 +136,12 @@ jobs:
           RELEASE_TAG: ${{ needs.package.outputs.tag }}
           TESTED_SHA: ${{ needs.package.outputs.sha }}
         run: |
-          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
-            -f ref="refs/tags/$RELEASE_TAG" -f sha="$TESTED_SHA"
+          if existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --jq .object.sha 2>/dev/null); then
+            test "$existing" = "$TESTED_SHA" # An exact retry is OK; never move a tag.
+          else
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$RELEASE_TAG" -f sha="$TESTED_SHA"
+          fi
 
   submit-to-store:
     # GITHUB_TOKEN tags do not trigger a new workflow. Continue this run after

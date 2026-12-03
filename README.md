@@ -62,33 +62,42 @@ Source is strict TypeScript in `src/`. UI text is in `extension/_locales/{en,ja}
 
 ### Updating the Chrome Web Store
 
-Maintainers can run **Build Chrome extension package** on the default branch with
-`release_tag` set to the exact `vMAJOR.MINOR.PATCH` from `extension/manifest.json`.
-Type checking, tests, the Chrome layout check, and ZIP artifact upload run
-before the workflow creates the tag. The same run submits that ZIP to the
-existing Chrome Web Store item, and Google publishes it after review.
-Leave the input blank for a preview ZIP with no tag or Store submission.
-An externally pushed release tag also submits, but only after the same checks
-and only if it points to a commit on the default branch.
+Merges to the default branch reconcile a single `automation/release` PR for
+unreleased changes to shipped files. Use Conventional Commits (including
+squash-merge titles): `fix`, `perf` and `revert` bump patch, `feat` bumps
+minor, and `!` or a `BREAKING CHANGE` footer bumps major. CI/docs-only changes do not
+create releases. The PR links to a tested, non-publishing preview ZIP created by
+the default-branch workflow, even if checks on the bot PR require approval.
 
-Before the first automated update, enable the [Chrome Web Store API](https://developer.chrome.com/docs/webstore/using-api)
-in a Google Cloud project and obtain an OAuth client and offline refresh token
-with the `https://www.googleapis.com/auth/chromewebstore` scope, authorized by a
-publisher account that can publish this item. For an external OAuth app,
-[Testing refresh tokens expire after seven days](https://developers.google.com/identity/protocols/oauth2#expiration);
-configure a consent setup suitable for long-lived automation.
-In GitHub Actions, add
-`CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`, and `CWS_REFRESH_TOKEN` as secrets in the
-`chrome-web-store` environment, not the repository files. Restrict the
-environment to the default branch and release tags, and use a tag ruleset to
-limit creation to trusted release maintainers and prevent moving or deleting
-release tags. If the ruleset blocks workflow-created tags, an authorized
-maintainer can push the tag after successful checks instead; do not loosen
-the rule. Do not edit the Store draft during a workflow submission.
+**Merge the release PR to approve the update.** No manual dispatch is needed. A
+merge is accepted only if the release branch was current with the actual
+previous main commit and the final tree matches its tested preview. Use the
+latest preview and do not merge an out-of-date release PR; if a stale merge
+is rejected, revert the untagged version bump through a PR and let the workflow
+prepare a fresh release PR. Do not re-run the rejected merge or move any tag. After
+checking and registering the ZIP from the merged revision, the workflow creates
+the exact SemVer tag and submits that ZIP to Google. A submitted update only
+becomes public after Google approves it.
 
-A successful submission is not a published release until Google approves it.
-If the Store job fails, check the Developer Dashboard before re-running the
-failed job with the same artifact; do not create a replacement tag.
+Running **Build Chrome extension package** manually only prepares a preview.
+An authorized maintainer may still push an exact version tag on the default branch
+history when an external tag is needed; the workflow runs the same validation and
+submits its package. Do not move published tags. If only Store submission fails,
+check the Developer Dashboard and re-run the failed job rather than cutting a new tag.
+
+For initial setup, enable **Allow GitHub Actions to create and approve pull
+requests** where permitted by repository or organization policy. The workflow creates
+the release PR; it does not approve or merge it. Protect the default branch and
+restrict tag creation to trusted release maintainers and automation. Restrict the
+`chrome-web-store` environment to the default branch and eligible release tags.
+
+Configure the [Chrome Web Store API](https://developer.chrome.com/docs/webstore/using-api)
+with an OAuth client and offline refresh token authorized by a publisher that can
+publish the item, using scope `https://www.googleapis.com/auth/chromewebstore`.
+Keep `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`, and `CWS_REFRESH_TOKEN` only as GitHub
+Environment secrets. For external OAuth apps, [Testing refresh tokens expire
+after seven days](https://developers.google.com/identity/protocols/oauth2#expiration).
+Do not edit the Store draft during an automated submission.
 
 ## License
 
