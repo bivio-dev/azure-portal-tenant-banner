@@ -29,7 +29,7 @@ A Chrome extension that shows the current Azure Portal directory (tenant) in a b
 
 ## Install
 
-The extension is not published in the Chrome Web Store. Build it from source and load it unpacked:
+[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/clmgfmijlpccnehlhniccegfoccafbli). For local development, build from source and load it unpacked:
 
 1. Install [Bun](https://bun.sh/) (version in `package.json` → `packageManager`) and Google Chrome.
 2. Run:
@@ -59,6 +59,30 @@ bun run package       # writes the Chrome Web Store ZIP to artifacts/
 ```
 
 Source is strict TypeScript in `src/`. UI text is in `extension/_locales/{en,ja}/messages.json`. There are no runtime dependencies.
+
+### Updating the Chrome Web Store
+
+Maintainers can run **Build Chrome extension package** on the default branch with
+`release_tag` set to the exact `vMAJOR.MINOR.PATCH` from `extension/manifest.json`.
+Type checking, tests, the Chrome layout check, and ZIP artifact upload run
+before the workflow creates the tag. The same run submits that ZIP to the
+existing Chrome Web Store item, and Google publishes it after review.
+Leave the input blank for a preview ZIP with no tag or Store submission.
+An externally pushed release tag also submits, but only after the same checks
+and only if it points to a commit on the default branch.
+
+Before the first automated update, enable the [Chrome Web Store API](https://developer.chrome.com/docs/webstore/using-api)
+in a Google Cloud project and obtain an OAuth client and offline refresh token
+with the `https://www.googleapis.com/auth/chromewebstore` scope, authorized by a
+publisher account that can publish this item. In GitHub Actions, add
+`CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`, and `CWS_REFRESH_TOKEN` as secrets in the
+`chrome-web-store` environment. Restrict that environment to the default branch
+and release tags; restrict who can create or move release tags with a ruleset.
+Do not edit the Store draft while the workflow is preparing a submission.
+
+A successful submission is not a published release until Google approves it.
+If the Store job fails, check the Developer Dashboard before re-running the
+failed job with the same artifact; do not create a replacement tag.
 
 ## License
 

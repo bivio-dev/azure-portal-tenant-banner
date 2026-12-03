@@ -29,7 +29,7 @@ Azure Portal のヘッダーの上に、現在のディレクトリ（テナン�
 
 ## 導入方法
 
-Chrome ウェブストアでは公開していません。ソースからビルドし、パッケージ化されていない拡張機能として読み込みます。
+[Chrome ウェブストアからインストール](https://chromewebstore.google.com/detail/clmgfmijlpccnehlhniccegfoccafbli)できます。ローカル開発ではソースからビルドし、パッケージ化されていない拡張機能として読み込みます。
 
 1. [Bun](https://bun.sh/)（バージョンは `package.json` の `packageManager`）と Google Chrome を用意します。
 2. 次を実行します。
@@ -59,6 +59,24 @@ bun run package       # Chrome ウェブストア用 ZIP を artifacts/ に出�
 ```
 
 ソースは `src/` の TypeScript（strict）です。UI の文言は `extension/_locales/{en,ja}/messages.json` にあります。実行時の依存はありません。
+
+### Chrome ウェブストアの更新
+
+メンテナーは既定ブランチで **Build Chrome extension package** を実行し、
+`release_tag` に `extension/manifest.json` と一致する `vMAJOR.MINOR.PATCH` を指定します。
+型チェック、テスト、Chrome表示検証、ZIPのアーティファクト登録が成功してからタグを作成します。
+同じ実行で、そのZIPを既存のストアアイテムの審査に出し、Googleの承認後に公開されます。
+入力を空欄にするとZIPの確認のみで、タグ作成・ストア提出は行いません。
+外部からリリースタグをpushした場合も、既定ブランチ上のコミットで同じ検証に合格した場合に限り提出します。
+
+初回の自動更新前に、Google Cloudで [Chrome Web Store API](https://developer.chrome.com/docs/webstore/using-api) を有効にし、
+対象アイテムを公開できるパブリッシャーアカウントで、`https://www.googleapis.com/auth/chromewebstore` スコープのOAuthクライアントと更新トークンを用意します。
+GitHub Actionsの `chrome-web-store` Environmentに `CWS_CLIENT_ID`、`CWS_CLIENT_SECRET`、`CWS_REFRESH_TOKEN` をSecretsとして登録します。
+Environmentで実行を許可する参照を既定ブランチとリリースタグに限定し、Rulesetでリリースタグの作成・移動を制限します。
+提出処理中は、デベロッパーダッシュボードで同じアイテムの下書きを変更しないでください。
+
+提出に成功しても、Googleの承認前は公開されていません。
+ストア提出ジョブが失敗したら、ダッシュボードで状態を確認してから同じZIPで失敗ジョブを再実行します。タグは作り直しません。
 
 ## ライセンス
 
