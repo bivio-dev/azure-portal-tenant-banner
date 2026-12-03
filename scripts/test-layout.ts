@@ -20,7 +20,7 @@ const fixture = (lang: string, responsive: boolean) => `<!doctype html><meta cha
 <style id="responsive">@media (max-width: 767px) { .fxs-avatarmenu-tenant, .fxs-avatarmenu-username { display: none; } }</style>
 <header><input type="search" aria-label="Search"><button aria-label="Account: user@leaked.example.com">Account
 <span class="fxs-avatarmenu-username">user@leaked.example.com</span>
-<span class="fxs-avatarmenu-tenant">Test Directory (example.test)</span>
+<span class="fxs-avatarmenu-tenant">Test Directory (Production) (example.test)</span>
 </button></header>
 <main><div style="height:150vh">Portal content</div></main>
 <script>

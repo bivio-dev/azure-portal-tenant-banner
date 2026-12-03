@@ -88,6 +88,17 @@ test('dedicated tenant field works with Account: Test and without a known header
   assert.equal(a.domain, 'a.example.com'); assert.equal(a.name, 'Team One');
   assert.equal(b.domain, 'corp.example.com'); assert.equal(b.name, '本番部門');
 });
+test('the final domain suffix is separate from parentheses in a directory name', () => {
+  const a = read(node('Contoso (Production) (Contoso.onmicrosoft.com)'));
+  assert.equal(a.name, 'Contoso (Production)');
+  assert.equal(a.domain, 'contoso.onmicrosoft.com');
+  const b = read(node('Contoso（本番（東日本））（contoso.onmicrosoft.com）'));
+  assert.equal(b.name, 'Contoso（本番（東日本））');
+  assert.equal(b.domain, 'contoso.onmicrosoft.com');
+  assert.equal(read(node('Contoso (Production)')).domain, null, 'a label is not a domain');
+  assert.equal(read(node('Contoso (Production) (contoso.onmicrosoft.com）')).domain, null, 'mismatched suffix delimiters');
+  assert.equal(read(node('A（a.example.com） B (b.example.com)')).domain, null, 'a second domain still makes the field ambiguous');
+});
 test('unverified, hidden and conflicting directory evidence cannot select a color', () => {
   assert.equal(read(node('user@prod.example.com',{kind:'username'})).domain, null);
   assert.equal(read(node('prod.example.com')).domain, null);
