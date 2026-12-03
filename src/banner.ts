@@ -98,6 +98,12 @@
     .name:focus,.hex:focus,.tenant-search:focus { border-bottom:2px solid var(--accent); }
     .presets,.custom,.actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
     .swatch { width:28px; height:28px; padding:0; border-radius:4px; border:1px solid rgb(0 0 0 / .25); }
+    .saved-palette { display:flex; flex-wrap:wrap; align-items:center; gap:6px; max-height:88px; overflow:auto; padding:4px; }
+    .saved-color { display:inline-flex; align-items:center; border:1px solid var(--stroke); border-radius:4px; }
+    .palette-remove { width:28px; height:28px; padding:0; border:0; border-radius:4px;
+      background:transparent; color:var(--muted); font-size:16px; }
+    .palette-remove:hover:not(:disabled) { background:var(--subtle); color:var(--danger); }
+    .palette-remove:disabled { opacity:.45; }
     .swatch[aria-pressed=true] { outline:2px solid var(--accent); outline-offset:2px; box-shadow:inset 0 0 0 2px var(--surface); }
     .custom label { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); }
     input[type=color] { width:32px; height:32px; padding:2px; border:1px solid var(--stroke); border-radius:4px; background:var(--surface); }
@@ -152,6 +158,9 @@
     `<svg class="icon ${cls}" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${body}</svg>`;
   const presetFields = (prefix: string) => `
         <div class="field"><span class="label">${h('styleLabel')}</span><div class="presets ${prefix}presets" role="group" aria-label="${h('presetsLabel')}"></div></div>
+        <div class="field ${prefix}saved-colors" hidden><span class="label">${h('savedColors')}</span>
+          <div class="saved-palette ${prefix}saved-palette" role="group" aria-label="${h('savedColors')}"></div>
+          <p class="note ${prefix}palette-status" role="status" hidden></p></div>
         <div class="custom"><label>${h('customColor')} <input type="color" class="${prefix}color"></label><label>${h('colorCode')} <input class="hex ${prefix}hex" maxlength="7" placeholder="#RRGGBB" spellcheck="false"></label></div>`;
   shadow.innerHTML = `<div class="bar" role="region" lang="${h('lang')}" aria-label="${h('bannerLabel')}">
     <div class="start"><span class="badge" hidden></span><span class="alias"></span></div>
@@ -233,19 +242,55 @@
   let routeHold: VerifiedContext | null = null;
   let storageReady = false, storageFailed = false, queued = false, observedURL = new URL(location.href);
 
-  function stylePicker(box: HTMLElement, color: HTMLInputElement, code: HTMLInputElement, pick: (style: string) => void) {
-    const swatches = tenant.presets.map(([message, style]) => {
-      const el = document.createElement('button'), label = t(message);
+  const paletteKey = tenant.key + 'palette:';
+  const savedColors = new Set<string>();
+  const presetColors = new Set<string>(tenant.presets.map(([, value]) => value));
+  const customColor = (value: string) => tenant.hex.test(value) && !presetColors.has(value);
+
+  function stylePicker(prefix: string, color: HTMLInputElement, code: HTMLInputElement, pick: (style: string) => void) {
+    const box = find('.' + prefix + 'presets'), savedBox = find('.' + prefix + 'saved-palette');
+    const savedField = find('.' + prefix + 'saved-colors'), note = find('.' + prefix + 'palette-status');
+    const removeLabel = (value: string) => t('removeSavedColor', value);
+    function swatch(value: string, label: string) {
+      const el = document.createElement('button');
       el.type = 'button'; el.className = 'swatch'; el.title = label;
-      el.setAttribute('aria-label', label); el.dataset.style = style;
-      if (style === 'stripe') el.classList.add('stripe'); else el.style.background = style;
+      el.setAttribute('aria-label', label); el.dataset.style = value;
+      if (value === 'stripe') el.classList.add('stripe'); else el.style.background = value;
       el.addEventListener('click', () => {
-        if (style !== 'stripe') { code.value = style; color.value = style; }
-        pick(style);
+        if (value !== 'stripe') { code.value = value; color.value = value; }
+        pick(value);
       });
-      box.append(el);
       return el;
-    });
+    }
+    const swatches = tenant.presets.map(([message, value]) => swatch(value, t(message)));
+    box.append(...swatches);
+    const custom = new Map<string, {swatch:HTMLButtonElement; remove:HTMLButtonElement}>();
+    function syncColors() {
+      savedField.hidden = !savedColors.size;
+      if (custom.size === savedColors.size && [...custom.keys()].every(value => savedColors.has(value))) return;
+      custom.clear();
+      const cells = [...savedColors].sort().map(value => {
+        const cell = document.createElement('span'), button = swatch(value, t('useSavedColor', value));
+        const remove = document.createElement('button');
+        cell.className = 'saved-color'; remove.className = 'palette-remove';
+        remove.type = 'button'; remove.textContent = '×'; remove.title = removeLabel(value);
+        remove.setAttribute('aria-label', remove.title);
+        remove.addEventListener('click', async () => {
+          if (!storageReady || remove.disabled) return;
+          remove.disabled = true; note.hidden = true;
+          try {
+            await chrome.storage.local.remove(paletteKey + value);
+            if (shadow.activeElement === remove) (code.disabled ? adminPanel : code).focus();
+          } catch {
+            note.textContent = t('removeSavedColorFailed'); note.hidden = false;
+            remove.disabled = false;
+          }
+        });
+        cell.append(button, remove); custom.set(value, {swatch:button, remove});
+        return cell;
+      });
+      savedBox.replaceChildren(...cells);
+    }
     color.addEventListener('input', () => { code.value = color.value.toUpperCase(); pick(code.value); });
     code.addEventListener('input', () => {
       const style = code.value.trim().toUpperCase();
@@ -253,18 +298,23 @@
       pick(style);
     });
     return {
-      show(style: string) { code.value = style === 'stripe' ? '#1565C0' : style; color.value = code.value; },
-      state(style: string | null, disabled: boolean) {
+      show(style: string) { code.value = style === 'stripe' ? '#1565C0' : style; color.value = code.value; note.hidden = true; },
+      state(style: string | null, disabled: boolean, removeDisabled = disabled) {
+        syncColors();
         color.disabled = code.disabled = disabled;
-        for (const el of swatches) { el.disabled = disabled; el.setAttribute('aria-pressed', String(el.dataset.style === style)); }
+        for (const el of [...swatches, ...[...custom.values()].map(item => item.swatch)]) {
+          el.disabled = disabled;
+          el.setAttribute('aria-pressed', String(el.dataset.style === style));
+        }
+        for (const entry of custom.values()) entry.remove.disabled = removeDisabled || !storageReady;
       }
     };
   }
-  const style = stylePicker(find('.presets'), picker, hex, value => {
+  const style = stylePicker('', picker, hex, value => {
     if (!edit || edit.stale || edit.busy) return;
     edit.style = value; updatePanel();
   });
-  const adminStyle = stylePicker(find('.admin-presets'), find<HTMLInputElement>('.admin-color'), find<HTMLInputElement>('.admin-hex'), value => {
+  const adminStyle = stylePicker('admin-', find<HTMLInputElement>('.admin-color'), find<HTMLInputElement>('.admin-hex'), value => {
     if (!admin || admin.stale || admin.busy) return;
     admin.style = value; admin.picked = true; admin.done = ''; updateAdmin();
   });
@@ -393,7 +443,7 @@
     adminSave.textContent = a.target ? t('save') : t('applySelected', targets.length);
     const off = lock || !targets.length;
     adminName.disabled = off;
-    adminStyle.state(a.target || a.picked ? a.style : null, off);
+    adminStyle.state(a.target || a.picked ? a.style : null, off, lock);
     adminSave.disabled = off || conflict || !valid || (!a.target && !a.picked) || !storageReady;
     adminRemove.disabled = off || conflict || !storageReady;
     adminMessage.textContent = a.note || (a.stale ? STALE : conflict ? CONFLICT : !valid ? INVALID : a.done);
@@ -548,7 +598,12 @@
       if (!live()) return 'stale';
       if ([...next.keys()].some(domain => tenant.sig(stored[key(domain)]) !== (base.get(domain) ?? '-'))) return 'conflict';
       const removed = [...next].filter(([, value]) => !value).map(([domain]) => key(domain));
-      const written = Object.fromEntries([...next].filter(([, value]) => value).map(([domain, value]) => [key(domain), value]));
+      const written: Record<string,unknown> = Object.fromEntries([...next].filter(([, value]) => value).map(([domain, value]) => [key(domain), value]));
+      for (const [domain, value] of next) {
+        const color = value?.style.toUpperCase(), before = stored[key(domain)];
+        if (color && customColor(color) && !savedColors.has(color) &&
+            (!tenant.valid(before) || before.style.toUpperCase() !== color)) written[paletteKey + color] = true;
+      }
       // A domain-specific key also prevents concurrent writes to other tenant entries from being lost.
       if (removed.length) {
         const clearedNames = [...next].filter(([domain, value]) => !value && directoryNames.has(domain))
@@ -627,6 +682,13 @@
       if (tenant.domain(domain) !== domain) return;
       if (typeof value === 'string' && value.length <= 256 && value.trim()) directoryNames.set(domain, value);
       else directoryNames.delete(domain);
+      return;
+    }
+    if (key.startsWith(paletteKey)) {
+      const color = key.slice(paletteKey.length);
+      if (color === color.toUpperCase() && customColor(color)) {
+        if (value === true) savedColors.add(color); else savedColors.delete(color);
+      }
       return;
     }
     if (!key.startsWith(tenant.key)) return;

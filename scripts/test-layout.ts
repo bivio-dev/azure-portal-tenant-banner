@@ -48,7 +48,10 @@ HTMLElement.prototype.attachShadow = function(init) {
   window.fixtureT = getMessage;
   const chrome = {i18n:{getMessage, getUILanguage:() => '${lang}'}, storage:{onChanged:{addListener(fn){ listeners.push(fn); }},local:{
     get:async keys => keys == null ? {...saved} : Object.fromEntries([keys].flat().filter(k => k in saved).map(k => [k, saved[k]])),
-    set:async values => { const prefs = Object.keys(values).filter(key => key.startsWith('azureTenantBanner:')); if (prefs.length) window.fixtureWrites.push(prefs); Object.assign(saved, values); }
+    set:async values => { const prefs = Object.keys(values).filter(key => key.startsWith('azureTenantBanner:')); if (prefs.length) window.fixtureWrites.push(prefs); window.fixtureSave(values); },
+    remove:async keys => { const changes = {};
+      for (const key of [keys].flat()) { delete saved[key]; changes[key] = {}; }
+      listeners.forEach(fn => fn(changes, 'local')); }
   }}};
   const location = {origin:'https://portal.azure.com', href:'https://portal.azure.com/'};
   ${sources.join('\n')}
@@ -292,6 +295,23 @@ frame.onload = async () => {
     narrow.style.width = '900px';
     await until(() => nbar.classList.contains('stripe') && nbadge.hidden && nroot.querySelector('.manage').getClientRects().length > 0,
       'initial narrow load stays verified after widening');
+    // Saving a custom color creates an accessible swatch; removing it doesn't change the active color.
+    const nmanage = nroot.querySelector('.manage'), nsaved = nroot.querySelector('.saved-colors');
+    nmanage.click();
+    check(nsaved.hidden, 'an empty custom palette must not take space');
+    const ncode = nroot.querySelector('.hex');
+    ncode.value = '#123ABC'; ncode.dispatchEvent(new Event('input', {bubbles:true}));
+    nroot.querySelector('.save').click();
+    await until(() => !nbar.classList.contains('stripe') && nbar.style.backgroundColor !== '', 'custom assignment saved');
+    const assigned = nbar.style.backgroundColor;
+    nmanage.click();
+    const nswatch = nsaved.querySelector('.swatch'), nremove = nsaved.querySelector('.palette-remove');
+    check(!nsaved.hidden && nswatch.dataset.style === '#123ABC' && nswatch.getAttribute('aria-pressed') === 'true' &&
+      nremove.getAttribute('aria-label') === narrow.contentWindow.fixtureT('removeSavedColor', ['#123ABC']),
+      'the saved custom color and separate remove control must be accessible');
+    nremove.click();
+    await until(() => nsaved.hidden, 'removing the last color hides the palette group');
+    check(nbar.style.backgroundColor === assigned, 'removing a saved color preserves the tenant assignment');
     result.textContent = 'PASS';
   } catch (error) { result.textContent = error.message; }
 };

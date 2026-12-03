@@ -44,6 +44,28 @@
   "colorCode": {
     "message": "Color code"
   },
+  "savedColors": {
+    "message": "Saved custom colors"
+  },
+  "useSavedColor": {
+    "message": "Use custom color $COLOR$",
+    "placeholders": {
+      "color": {
+        "content": "$1"
+      }
+    }
+  },
+  "removeSavedColor": {
+    "message": "Remove $COLOR$ from saved colors",
+    "placeholders": {
+      "color": {
+        "content": "$1"
+      }
+    }
+  },
+  "removeSavedColorFailed": {
+    "message": "Could not remove the saved color. Try again."
+  },
   "save": {
     "message": "Save"
   },

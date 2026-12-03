@@ -440,3 +440,52 @@ test('the switch icon requests Azure portal navigation only for another valid cu
   assert.deepEqual(f.navigated,['https://portal.azure.com/b.example.com']);
   assert.deepEqual(f.writes,[]);
 });
+
+test('saved custom colors persist once, are reusable from both dialogs, and are removed without editing tenants', async () => {
+  const color = '#123ABC', key = tenant.key + 'palette:' + color, domain = 'a.example.com';
+  const seed = {[K(domain)]:pref('A','#1565C0'), [K('b.example.com')]:pref('B','#2E7D32')};
+  const f=createFixture({seed, lang:'en'});
+  await flush();
+  f.press('.manage');
+  assert.equal(f.element('.saved-colors').hidden, true);
+  f.element('.hex').value = color.toLowerCase(); f.element('.hex').fire('input'); await flush();
+  assert.equal(f.store[key], undefined, 'previewing does not write to the palette');
+  f.press('.save'); await flush();
+  assert.equal(f.store[key], true);
+  assert.equal(f.store[K(domain)].style, color);
+  assert.deepEqual(f.log.at(-1), ['set', [K(domain), key]]);
+
+  const reopened=createFixture({seed:f.store, lang:'en'}); await flush();
+  reopened.press('.manage');
+  const [cell] = reopened.element('.saved-palette').children;
+  assert.equal(cell.children[0].getAttribute('aria-label'), 'Use custom color ' + color);
+  assert.equal(cell.children[0].getAttribute('aria-pressed'), 'true');
+  reopened.press('.close');
+  reopened.press('.admin');
+  const [savedSwatch, remove] = reopened.element('.admin-saved-palette').children[0].children;
+  assert.ok(savedSwatch.disabled && !remove.disabled, 'removal does not require a tenant selection');
+  reopened.rows()['b.example.com'].select();
+  savedSwatch.click(); reopened.press('.admin-save'); await flush();
+  assert.equal(reopened.store[K('b.example.com')].style, color);
+  assert.deepEqual(reopened.log.at(-1), ['set', [K('b.example.com')]], 'reused hex is not duplicated');
+  remove.click(); await flush();
+  assert.deepEqual(reopened.log.at(-1), ['delete', [key]], 'delete only the palette entry');
+  assert.equal(reopened.store[key], undefined);
+  assert.equal(reopened.store[K(domain)].style, color);
+  assert.equal(reopened.store[K('b.example.com')].style, color);
+  assert.equal(reopened.element('.admin-saved-colors').hidden, true);
+  assert.equal(reopened.element('.bar').style.backgroundColor, color);
+});
+
+test('palette accepts only explicitly saved, canonical non-preset hex values and syncs across tabs', async () => {
+  const key = value => tenant.key + 'palette:' + value;
+  const f=createFixture({seed:{[key('#C62828')]:true, [key('#abcdef')]:true, [key('#123456')]:false, [key('javascript:')]:true}});
+  await flush();
+  f.press('.manage');
+  assert.equal(f.element('.saved-palette').children.length, 0);
+  f.external(key('#ABCDEF'),true); await flush();
+  assert.equal(f.element('.saved-palette').children[0].children[0].dataset.style, '#ABCDEF');
+  f.external(key('#ABCDEF'),undefined); await flush();
+  assert.equal(f.element('.saved-colors').hidden, true);
+  assert.deepEqual(f.writes, []);
+});

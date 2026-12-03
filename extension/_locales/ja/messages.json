@@ -44,6 +44,28 @@
   "colorCode": {
     "message": "カラーコード"
   },
+  "savedColors": {
+    "message": "保存した任意色"
+  },
+  "useSavedColor": {
+    "message": "任意色 $COLOR$ を選択",
+    "placeholders": {
+      "color": {
+        "content": "$1"
+      }
+    }
+  },
+  "removeSavedColor": {
+    "message": "任意色 $COLOR$ をパレットから削除",
+    "placeholders": {
+      "color": {
+        "content": "$1"
+      }
+    }
+  },
+  "removeSavedColorFailed": {
+    "message": "任意色を削除できませんでした。もう一度お試しください。"
+  },
   "save": {
     "message": "保存"
   },
