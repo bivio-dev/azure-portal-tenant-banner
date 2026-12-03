@@ -107,7 +107,8 @@ jobs:
         with:
           artifact-ids: ${{ needs.package.outputs.artifact_id }}
           path: store-package
-          merge-multiple: true
+          # The artifact is the release ZIP itself, not a ZIP wrapper.
+          skip-decompress: true
       - name: Verify and submit the exact tested ZIP for review
         env:
           RELEASE_TAG: ${{ needs.package.outputs.tag }}
