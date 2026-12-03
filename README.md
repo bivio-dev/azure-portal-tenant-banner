@@ -73,7 +73,8 @@ the default-branch workflow, even if checks on the bot PR require approval.
 merge is accepted only if the release branch was current with the actual
 previous main commit and the final tree matches its tested preview. Use the
 latest preview and do not merge an out-of-date release PR; if a stale merge
-is rejected, revert the bump and let the workflow prepare a fresh PR. After
+is rejected, revert the untagged version bump through a PR and let the workflow
+prepare a fresh release PR. Do not re-run the rejected merge or move any tag. After
 checking and registering the ZIP from the merged revision, the workflow creates
 the exact SemVer tag and submits that ZIP to Google. A submitted update only
 becomes public after Google approves it.

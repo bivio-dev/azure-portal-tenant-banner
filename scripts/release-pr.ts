@@ -7,6 +7,16 @@ const repository = 'bivio-dev/azure-portal-tenant-banner';
 const bot = 'github-actions[bot]';
 const SHA = /^[0-9a-f]{40}$/;
 
+export function isVersionIncrease(previous: string, current: string): boolean {
+  tagFor(previous, undefined);
+  tagFor(current, undefined);
+  const [before, after] = [previous, current].map(version => version.split('.').map(Number));
+  for (let i = 0; i < 3; i++) {
+    if (before[i] !== after[i]) return before[i] < after[i];
+  }
+  return false;
+}
+
 export function nextVersion(version: string, messages: string[]): string | undefined {
   let bump = 0;
   for (const msg of messages) {
@@ -94,11 +104,12 @@ function plan(base: string) {
   const parent = git('rev-parse', 'HEAD^1');
   const version = revision('HEAD');
   const old = revision(parent);
-  if (version !== old) {
+  if (isVersionIncrease(old, version)) {
     if (proposal(parent, old) !== version) throw new Error('Manifest version is not the expected SemVer increase.');
     validatePreview(base, head, parent, version);
     output({ mode: 'release', version });
   } else {
+    // A reverted, untagged bump can resume planning from the last release.
     const next = proposal(head, version);
     if (!next) return;
     const data = JSON.parse(readFileSync(manifest, 'utf8'));
