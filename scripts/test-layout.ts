@@ -52,7 +52,8 @@ HTMLElement.prototype.attachShadow = function(init) {
       for (const key of [keys].flat()) { delete saved[key]; changes[key] = {}; }
       listeners.forEach(fn => fn(changes, 'local')); }
   }}};
-  const location = {origin:'https://portal.azure.com', href:'https://portal.azure.com/'};
+  const location = {origin:'https://portal.azure.com', href:'https://portal.azure.com/#home'};
+  window.fixtureRoute = hash => { location.href = location.origin + '/' + hash; window.dispatchEvent(new HashChangeEvent('hashchange')); };
   ${sources.join('\n')}
 }
 </script>`;
@@ -214,6 +215,24 @@ frame.onload = async () => {
     await size(330, 430);
     await until(() => !shown(tenant) && verified(), 'narrow CSS-only hide must keep the verified directory');
     check(!root.querySelector('.popover').hidden && !save.disabled, 'a CSS-only hide keeps the same directory and its open panel');
+    for (const route of ['#allservices/category/All', '#@example.test/resource/subscriptions/example/overview',
+      '#allservices/category/All', '#@example.test/view/SomeExtension', '#home']) {
+      win.fixtureRoute(route);
+      check(verified() && !save.disabled, 'same tenant keeps its banner and editor across ' + route);
+    }
+    win.fixtureRoute('#@example.test/resource/subscriptions/example/overview');
+    tenant.firstChild.data = 'Loading…';
+    win.fixtureRoute('#allservices/category/All');
+    check(unverified(), 'navigation must not show cached tenant evidence when account text is unavailable');
+    tenant.firstChild.data = 'Test Directory (example.test)';
+    await until(verified, 'navigation recovers from a temporary account gap without reloading');
+    check(save.disabled, 'the previous editor stays locked after an account gap');
+    root.querySelector('.close').click(); manage2.click();
+    check(!save.disabled, 'a reopened editor can be used for the verified directory');
+    win.fixtureRoute('#@other.test/resource/subscriptions/example/overview');
+    check(unverified() && save.disabled, 'a conflicting tenant scope immediately hides the old directory');
+    win.fixtureRoute('#allservices/category/All');
+    check(unverified(), 'dropping the URL scope cannot reset a pending switch');
     // Switching while narrow: unidentifiable text turns gray at once, then the new value is shown.
     tenant.textContent = 'Loading…';
     await until(unverified, 'switching (unidentifiable) must be gray without the old color or label');

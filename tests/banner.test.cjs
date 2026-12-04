@@ -280,19 +280,18 @@ test('initial dashboard scope keeps the same independently verified tenant and e
   assert.equal(f.element('.bar').style.backgroundColor, '#C62828');
 });
 
-test('a matching dashboard hash cannot substitute for a fresh account read', async () => {
+test('a matching dashboard hash cannot substitute for an unverified account read', async () => {
   const f=createFixture({seed:{[K('a.example.com')]:pref('Production','#C62828')}});
   await flush();
   f.press('.manage');
   f.resize({...f.a,domain:null}); // The fresh DOM is unverified; the cached context is still A.
   f.changeScope('#@a.example.com/dashboard/private/');
-  f.changeDirectory(f.a); // The same previously verified account is not fresh switch evidence.
-  await flush();
   assert.equal(f.element('.badge').textContent, '？ 未確認');
   assert.equal(f.element('.bar').style.backgroundColor, '');
   assert.ok(f.element('.save').disabled);
-  f.changeDirectory(f.b);
-  assert.equal(f.element('.readout code').textContent, f.b.domain);
+  f.changeDirectory(f.a);
+  assert.equal(f.element('.bar').style.backgroundColor, '#C62828');
+  assert.ok(f.element('.save').disabled, 'the editor must be reopened after the gap');
 });
 
 test('dashboard scope cannot verify a missing account or bypass a real switch', async () => {
@@ -317,18 +316,43 @@ test('adding matching dashboard scope does not clear a switch already in flight'
   const f=createFixture({initialURL:'https://portal.azure.com/#@a.example.com/home'});
   await flush();
   f.press('.manage');
-  f.changeScope('#view/OtherExtension');
+  f.changeScope('#@b.example.com/view/OtherExtension');
   f.changeScope('#@a.example.com/dashboard/private/');
   assert.equal(f.element('.badge').textContent, '？ 未確認');
   assert.ok(f.element('.save').disabled);
 });
 
-test('losing route scope anywhere else does not accept leftover account evidence', async () => {
-  const f=createFixture({initialURL:'https://portal.azure.com/#@a.example.com/home'});
+test('ordinary Portal routes can add and remove the same verified domain', async () => {
+  const f=createFixture({initialURL:'https://portal.azure.com/#home',
+    seed:{[K('a.example.com')]:pref('Production','#C62828')}});
   await flush();
-  f.changeScope('#view/SomeExtension/DirectorySettings');
-  assert.equal(f.element('.badge').textContent, '？ 未確認');
-  f.returnFromBackground(f.a,'focus');
+  f.press('.manage');
+  for (const hash of ['#allservices/category/All', '#@A.example.com/resource/subscriptions/example/overview',
+    '#allservices/category/All', '#@a.example.com/view/SomeExtension', '#home']) {
+    f.changeScope(hash);
+    assert.equal(f.element('.readout code').textContent, f.a.domain, hash);
+    assert.equal(f.element('.bar').style.backgroundColor, '#C62828', hash);
+    assert.equal(f.element('.save').disabled, false, hash);
+  }
+});
+
+test('unscoped navigation recovers when the temporarily unverified account field returns', async () => {
+  const f=createFixture({initialURL:'https://portal.azure.com/#home',
+    seed:{[K('a.example.com')]:pref('Production','#C62828')}});
+  await flush();
+  f.press('.manage');
+  f.resize({...f.a,domain:null});
+  f.changeScope('#allservices/category/All');
+  assert.equal(f.element('.bar').style.backgroundColor, '');
+  f.changeDirectory(f.a);
+  assert.equal(f.element('.bar').style.backgroundColor, '#C62828');
+  assert.ok(f.element('.save').disabled);
+});
+
+test('leaving an explicit tenant query still guards against stale DOM', async () => {
+  const f=createFixture({initialURL:'https://portal.azure.com/?tenant=example-id#home'});
+  await flush();
+  f.changeScope('#allservices/category/All');
   assert.equal(f.element('.badge').textContent, '？ 未確認');
   assert.ok(f.element('.manage').disabled);
 });
@@ -355,6 +379,10 @@ test('a directory navigation grays out the old DOM even before it is replaced', 
   changeScope('#@b.example.com/home');
   assert.equal(element('.badge').textContent,'？ 未確認');
   assert.equal(element('.bar').style.backgroundColor,'');
+  changeDirectory({...a,account:{}});
+  assert.equal(element('.badge').textContent,'？ 未確認', 'a rerender of the old tenant is not a switch');
+  changeScope('#allservices/category/All');
+  assert.equal(element('.badge').textContent,'？ 未確認', 'unscoped navigation does not cancel a pending switch');
   changeDirectory(b);
   assert.equal(element('.readout code').textContent,b.domain);
   assert.notEqual(element('.readout code').textContent,a.domain);
