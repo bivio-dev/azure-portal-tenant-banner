@@ -246,6 +246,8 @@
   let admin: Admin | null = null;
   let routeHold: VerifiedContext | null = null;
   let storageReady = false, storageFailed = false, queued = false, observedURL = new URL(location.href);
+  let observedScope = routeScope(observedURL);
+  let directoryEntryDomain: string | null = null;
 
   const paletteKey = tenant.key + 'palette:';
   const savedColors = new Set<string>();
@@ -549,12 +551,34 @@
     if (queued) return;
     queued = true; queueMicrotask(() => { queued = false; sync(); });
   }
+  function routeScope(url: URL) {
+    return url.hash.match(/^#@([^/]+)/)?.[1] || url.searchParams.get('tenant');
+  }
+  function directorySettings(url: URL) {
+    return routeScope(url) === null && /^#settings\/directory\/?$/i.test(url.hash);
+  }
   function transition() {
-    const next = new URL(location.href);
-    const scope = (u: URL) => u.hash.match(/^#@([^/]+)/)?.[1] || u.searchParams.get('tenant');
-    if (scope(next) !== scope(observedURL)) {
-      routeHold = current && current.domain !== null ? current : routeHold;
-      invalidate();
+    const next = new URL(location.href), scope = routeScope(next);
+    const wasSettings = directorySettings(observedURL);
+    // Opening settings is not a switch. Returning to the same URL scope is likewise
+    // neutral unless a different verified domain appeared in settings. Editor staleness
+    // still considers the account node, independently of this navigation guard.
+    if (directorySettings(next)) {
+      if (!wasSettings) directoryEntryDomain = current?.domain ?? null;
+    } else {
+      let previous = current;
+      let changedInSettings = false;
+      if (wasSettings && scope !== null && scope === observedScope && directoryEntryDomain) {
+        const live = tenant.read();
+        if (live?.domain && live.domain !== directoryEntryDomain) previous = live;
+        changedInSettings = !!previous?.domain && previous.domain !== directoryEntryDomain;
+      }
+      if (scope !== observedScope || changedInSettings) {
+        routeHold = previous && previous.domain !== null ? previous : routeHold;
+        invalidate();
+      }
+      observedScope = scope;
+      directoryEntryDomain = null;
     }
     observedURL = next;
     sync();
@@ -752,6 +776,11 @@
 
   window.addEventListener('hashchange', transition);
   window.addEventListener('popstate', transition);
+  window.addEventListener('focus', transition);
+  window.addEventListener('pageshow', transition);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') transition();
+  });
   // Responsive CSS can show or hide the account text without any DOM mutation.
   window.addEventListener('resize', schedule);
   const hasAccount = (node: Node) => node instanceof Element &&

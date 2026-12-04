@@ -40,7 +40,7 @@ class El {
   getBoundingClientRect() { return {height:40}; }
 }
 
-function createFixture({seed = {}, getPrefs, onGet, lang = 'ja'} = {}) {
+function createFixture({seed = {}, getPrefs, onGet, lang = 'ja', initialURL = 'https://portal.azure.com/'} = {}) {
   const made = new Map(), created = [];
   const shadow = {querySelector:element, addEventListener(){}};
   function element(key) {
@@ -51,11 +51,11 @@ function createFixture({seed = {}, getPrefs, onGet, lang = 'ja'} = {}) {
   const originalSheet={};
   const a={header:{},account:{},domain:'a.example.com',name:'A'}, b={...a,domain:'b.example.com',name:'B'};
   let live=a, observe, observed;
-  const store={...seed}, writes=[], log=[], windows={}, changed=[], navigated=[], opened=[];
+  const store={...seed}, writes=[], log=[], windows={}, documentEvents={}, changed=[], navigated=[], opened=[];
   const notify = changes => queueMicrotask(() => changed.forEach(fn => fn(changes,'local')));
   const pick = keys => keys == null ? {...store} : Object.fromEntries([keys].flat().filter(k => k in store).map(k => [k,store[k]]));
   const sandbox={
-    URL, queueMicrotask, console, location:{origin:'https://portal.azure.com',href:'https://portal.azure.com/',assign:url=>navigated.push(url)},
+    URL, queueMicrotask, console, location:{origin:'https://portal.azure.com',href:initialURL,assign:url=>navigated.push(url)},
     AzureTenantBanner:{...tenant,read:()=>live},
     CSSStyleSheet: class {replaceSync(css){this.css=css;}},
     MutationObserver:class {
@@ -63,7 +63,7 @@ function createFixture({seed = {}, getPrefs, onGet, lang = 'ja'} = {}) {
       observe(_root, options) { observed=options; }
     },
     window:{open:(...args)=>opened.push(args), addEventListener:(event,fn)=>{windows[event]=fn;}},
-    document:{adoptedStyleSheets:[originalSheet],documentElement:root,addEventListener(){},
+    document:{adoptedStyleSheets:[originalSheet],documentElement:root,visibilityState:'visible',addEventListener:(event, fn)=>{documentEvents[event]=fn;},
       createElement:tag=>{ if (tag==='div') return element('host'); const el=new El(tag); created.push(el); return el; }},
     chrome:{i18n:i18n(lang), storage:{onChanged:{addListener(fn){changed.push(fn);}},local:{
       get:getPrefs || (async keys=>{ await onGet?.(); return pick(keys); }),
@@ -91,6 +91,15 @@ function createFixture({seed = {}, getPrefs, onGet, lang = 'ja'} = {}) {
       live=next;
       if (observed.attributeFilter.includes(attributeName))
         observe([{type:'attributes', attributeName, target:{contains:el=>el === a.account}, addedNodes:[], removedNodes:[]}]);
+    },
+    returnFromBackground(next, event) {
+      live=next;
+      if (event === 'visibilitychange') {
+        sandbox.document.visibilityState='visible';
+        documentEvents[event]?.();
+      } else {
+        windows[event]?.();
+      }
     },
     changeScope(hash) {sandbox.location.href='https://portal.azure.com/'+hash; windows.hashchange();}};
 }
@@ -169,6 +178,118 @@ test('fallback shows a verified directory without a known header and turns gray 
   assert.equal(element('host').parentElement,root);
   assert.equal(element('.readout code').textContent,b.domain);
   assert.equal(element('.bar').style.backgroundColor,'');
+});
+
+test('opening Directory + subscriptions does not clear verified account evidence', async () => {
+  const start='https://portal.azure.com/#@a.example.com/home';
+  const f=createFixture({initialURL:start,seed:{[K('a.example.com')]:pref('Production','#C62828')}});
+  await flush();
+  f.press('.manage');
+  f.changeScope('#settings/directory');
+  assert.equal(f.element('.readout code').textContent, f.a.domain);
+  assert.equal(f.element('.bar').style.backgroundColor, '#C62828');
+  assert.equal(f.element('.save').disabled, false, 'opening settings does not invalidate a valid editor');
+  f.changeScope('#@a.example.com/home');
+  assert.equal(f.element('.readout code').textContent, f.a.domain, 'returning to A does not start a switch');
+  f.changeScope('#settings/directory');
+  f.changeScope('#@b.example.com/home');
+  assert.equal(f.element('.badge').textContent, '？ 未確認');
+  assert.equal(f.element('.bar').style.backgroundColor, '');
+  assert.ok(f.element('.save').disabled);
+  // Returning to settings while a real switch is pending must not unlock the old domain.
+  f.changeScope('#settings/directory');
+  assert.equal(f.element('.badge').textContent, '？ 未確認');
+  assert.equal(f.element('.bar').style.backgroundColor, '');
+  f.changeDirectory(f.b);
+  assert.equal(f.element('.readout code').textContent, f.b.domain);
+  assert.ok(f.element('.save').disabled);
+  assert.deepEqual(f.writes, []);
+});
+
+test('returning from directory settings guards a different directory already seen there', async () => {
+  const f=createFixture({initialURL:'https://portal.azure.com/#@a.example.com/home',
+    seed:{[K('b.example.com')]:pref('B production','#C62828')}});
+  await flush();
+  f.changeScope('#settings/directory');
+  f.changeDirectory(f.b);
+  await flush();
+  f.press('.manage');
+  assert.equal(f.element('.save').disabled, false);
+  const writesBefore = f.writes.length;
+  f.changeScope('#@a.example.com/home');
+  assert.equal(f.element('.badge').textContent, '？ 未確認');
+  assert.equal(f.element('.bar').style.backgroundColor, '');
+  assert.ok(f.element('.save').disabled);
+  f.press('.save'); f.press('.remove'); await flush();
+  assert.equal(f.writes.length, writesBefore);
+  f.changeDirectory(f.a);
+  assert.equal(f.element('.readout code').textContent, f.a.domain);
+  assert.ok(f.element('.save').disabled);
+});
+
+test('returning from directory settings rechecks an account update not yet rendered', async () => {
+  for (const temporarilyUnverified of [false, true]) {
+    const f=createFixture({initialURL:'https://portal.azure.com/#@a.example.com/home'});
+    await flush();
+    f.changeScope('#settings/directory');
+    if (temporarilyUnverified) f.changeDirectory({...f.a,domain:null});
+    f.resize(f.b); // Account changed, but the queued refresh has not run.
+    f.changeScope('#@a.example.com/home');
+    await flush();
+    assert.equal(f.element('.badge').textContent, '？ 未確認');
+    assert.ok(f.element('.manage').disabled);
+    f.changeDirectory(f.a);
+    assert.equal(f.element('.readout code').textContent, f.a.domain);
+  }
+});
+
+test('returning to unscoped home keeps the new verified directory from settings', async () => {
+  const f=createFixture({initialURL:'https://portal.azure.com/#home'});
+  await flush();
+  f.changeScope('#settings/directory');
+  f.changeDirectory(f.b);
+  f.changeScope('#home');
+  assert.equal(f.element('.readout code').textContent, f.b.domain);
+  f.returnFromBackground(f.b, 'focus');
+  assert.equal(f.element('.manage').disabled, false);
+});
+
+test('replacing the account node in the same directory does not hold its color', async () => {
+  const f=createFixture({initialURL:'https://portal.azure.com/#@a.example.com/home',
+    seed:{[K('a.example.com')]:pref('A production','#C62828')}});
+  await flush();
+  f.press('.manage');
+  f.changeScope('#settings/directory');
+  f.changeDirectory({...f.a,account:{}});
+  f.changeScope('#@a.example.com/home');
+  assert.equal(f.element('.readout code').textContent, f.a.domain);
+  assert.equal(f.element('.bar').style.backgroundColor, '#C62828');
+  assert.ok(f.element('.save').disabled, 'an editor for the replaced node stays stale');
+});
+
+test('losing route scope anywhere else does not accept leftover account evidence', async () => {
+  const f=createFixture({initialURL:'https://portal.azure.com/#@a.example.com/home'});
+  await flush();
+  f.changeScope('#view/SomeExtension/DirectorySettings');
+  assert.equal(f.element('.badge').textContent, '？ 未確認');
+  f.returnFromBackground(f.a,'focus');
+  assert.equal(f.element('.badge').textContent, '？ 未確認');
+  assert.ok(f.element('.manage').disabled);
+});
+
+test('background restore rechecks the account area without reviving a stale editor', async () => {
+  for (const event of ['focus','pageshow','visibilitychange']) {
+    const f=createFixture({seed:{[K('a.example.com')]:pref('Production','#C62828')}});
+    await flush();
+    f.press('.manage');
+    f.changeDirectory({...f.a,domain:null});
+    assert.equal(f.element('.badge').textContent, '？ 未確認');
+    f.returnFromBackground(f.a,event);
+    await flush();
+    assert.equal(f.element('.readout code').textContent, f.a.domain, event);
+    assert.ok(f.element('.save').disabled, event);
+    assert.deepEqual(f.writes, []);
+  }
 });
 
 test('a directory navigation grays out the old DOM even before it is replaced', async () => {
