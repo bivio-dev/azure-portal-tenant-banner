@@ -573,7 +573,13 @@
         if (live?.domain && live.domain !== directoryEntryDomain) previous = live;
         changedInSettings = !!previous?.domain && previous.domain !== directoryEntryDomain;
       }
-      if (scope !== observedScope || changedInSettings) {
+      // The post-sign-in dashboard can add the domain to the URL without switching.
+      // The URL can corroborate a fresh account read, but cannot provide identity.
+      const initialDashboardDomain = observedScope === null && !routeHold && !wasSettings && !next.searchParams.has('tenant')
+        ? tenant.domain(next.hash.match(/^#@([^/]+)\/dashboard\//i)?.[1]) : null;
+      const sameDashboard = initialDashboardDomain !== null && current?.domain === initialDashboardDomain &&
+        tenant.same(current, tenant.read());
+      if ((scope !== observedScope && !sameDashboard) || changedInSettings) {
         routeHold = previous && previous.domain !== null ? previous : routeHold;
         invalidate();
       }

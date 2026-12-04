@@ -267,6 +267,44 @@ test('replacing the account node in the same directory does not hold its color',
   assert.ok(f.element('.save').disabled, 'an editor for the replaced node stays stale');
 });
 
+test('initial dashboard scope keeps the same independently verified tenant and editor', async () => {
+  const f=createFixture({seed:{[K('a.example.com')]:pref('Production','#C62828')}});
+  await flush();
+  f.press('.manage');
+  f.changeScope('#@A.example.com/dashboard/private/');
+  assert.equal(f.element('.readout code').textContent, f.a.domain);
+  assert.equal(f.element('.bar').style.backgroundColor, '#C62828');
+  assert.equal(f.element('.save').disabled, false);
+});
+
+test('dashboard scope cannot verify a missing account or bypass a real switch', async () => {
+  const absent=createFixture();
+  await flush();
+  absent.changeDirectory({...absent.a, domain:null});
+  absent.changeScope('#@a.example.com/dashboard/private/');
+  assert.equal(absent.element('.badge').textContent, '？ 未確認');
+  assert.ok(absent.element('.manage').disabled);
+
+  const different=createFixture();
+  await flush();
+  different.press('.manage');
+  different.changeScope('#@b.example.com/dashboard/private/');
+  assert.equal(different.element('.badge').textContent, '？ 未確認');
+  assert.ok(different.element('.save').disabled);
+  different.changeDirectory(different.b);
+  assert.equal(different.element('.readout code').textContent, different.b.domain);
+});
+
+test('adding matching dashboard scope does not clear a switch already in flight', async () => {
+  const f=createFixture({initialURL:'https://portal.azure.com/#@a.example.com/home'});
+  await flush();
+  f.press('.manage');
+  f.changeScope('#view/OtherExtension');
+  f.changeScope('#@a.example.com/dashboard/private/');
+  assert.equal(f.element('.badge').textContent, '？ 未確認');
+  assert.ok(f.element('.save').disabled);
+});
+
 test('losing route scope anywhere else does not accept leftover account evidence', async () => {
   const f=createFixture({initialURL:'https://portal.azure.com/#@a.example.com/home'});
   await flush();
