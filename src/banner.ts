@@ -146,6 +146,10 @@
       .bar { column-gap:6px; padding-inline:6px; }
       .lead,.readout span { display:none; }
       .readout code { font-size:13px; }
+      .tenant-row { gap:4px; padding-inline:4px; }
+      .row-main { gap:6px; }
+      .chip { width:20px; height:20px; }
+      .row-edit,.row-switch,.row-new-tab { width:28px; height:28px; min-height:28px; }
     }
   `);
   shadow.adoptedStyleSheets = [sheet];
