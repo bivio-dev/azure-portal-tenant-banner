@@ -244,9 +244,9 @@
   let current: TenantContext | null = null;
   let edit: Edit | null = null;
   let admin: Admin | null = null;
-  let routeHold: VerifiedContext | null = null;
+  let heldDomain: string | null = null, lastVerifiedDomain: string | null = null;
   let storageReady = false, storageFailed = false, queued = false, observedURL = new URL(location.href);
-  let observedScope = routeScope(observedURL);
+  let observedScope = routeScope(observedURL), observedQuery = observedURL.searchParams.get('tenant');
   let directoryEntryDomain: string | null = null;
 
   const paletteKey = tenant.key + 'palette:';
@@ -523,9 +523,8 @@
   function read() {
     const next = tenant.read();
     // Location is only a transition signal, never a source of tenant identity.
-    if (routeHold && next?.domain && next.account === routeHold.account &&
-        next.domain === routeHold.domain) return {...next, name:'', domain:null};
-    if (routeHold && next?.domain) routeHold = null;
+    if (heldDomain && next?.domain === heldDomain) return {...next, name:'', domain:null};
+    if (next?.domain) heldDomain = null;
     return next;
   }
   function sync() {
@@ -534,6 +533,7 @@
     if (edit && !tenant.same(edit.context,next)) edit.stale = true;
     if (admin && !tenant.same(admin.context,next)) admin.stale = true;
     current = next;
+    if (next?.domain) lastVerifiedDomain = next.domain;
     if (storageReady && next?.domain && next.name && prefs.has(next.domain)) {
       const name = next.name.slice(0, 256);
       // Storage changes from another tab are not new observations of this tab's Portal.
@@ -552,7 +552,8 @@
     queued = true; queueMicrotask(() => { queued = false; sync(); });
   }
   function routeScope(url: URL) {
-    return url.hash.match(/^#@([^/]+)/)?.[1] || url.searchParams.get('tenant');
+    const hash = url.hash.match(/^#@([^/]+)(?:\/|$)/)?.[1];
+    return tenant.domain(hash) ?? hash ?? url.searchParams.get('tenant');
   }
   function directorySettings(url: URL) {
     return routeScope(url) === null && /^#settings\/directory\/?$/i.test(url.hash);
@@ -566,24 +567,25 @@
     if (directorySettings(next)) {
       if (!wasSettings) directoryEntryDomain = current?.domain ?? null;
     } else {
-      let previous = current;
+      let previousDomain = current?.domain ?? lastVerifiedDomain;
       let changedInSettings = false;
       if (wasSettings && scope !== null && scope === observedScope && directoryEntryDomain) {
         const live = tenant.read();
-        if (live?.domain && live.domain !== directoryEntryDomain) previous = live;
-        changedInSettings = !!previous?.domain && previous.domain !== directoryEntryDomain;
+        if (live?.domain && live.domain !== directoryEntryDomain) previousDomain = live.domain;
+        changedInSettings = previousDomain !== null && previousDomain !== directoryEntryDomain;
       }
-      // The post-sign-in dashboard can add the domain to the URL without switching.
-      // The URL can corroborate a fresh account read, but cannot provide identity.
-      const initialDashboardDomain = observedScope === null && !routeHold && !wasSettings && !next.searchParams.has('tenant')
-        ? tenant.domain(next.hash.match(/^#@([^/]+)\/dashboard\//i)?.[1]) : null;
-      const sameDashboard = initialDashboardDomain !== null && current?.domain === initialDashboardDomain &&
-        tenant.same(current, tenant.read());
-      if ((scope !== observedScope && !sameDashboard) || changedInSettings) {
-        routeHold = previous && previous.domain !== null ? previous : routeHold;
+      const query = next.searchParams.get('tenant');
+      const hashDomain = query === null && next.hash.startsWith('#@') ? tenant.domain(scope) : null;
+      // Ordinary routes can add or drop the current tenant's hash. Only a conflicting
+      // route or an explicit tenant query change holds old evidence. Rendering still
+      // reads the account field anew; URL tokens and cached domains cannot verify it.
+      const differentScope = scope !== null && scope !== observedScope && (hashDomain === null || hashDomain !== previousDomain);
+      if (query !== observedQuery || differentScope || changedInSettings) {
+        heldDomain ??= previousDomain;
         invalidate();
       }
       observedScope = scope;
+      observedQuery = query;
       directoryEntryDomain = null;
     }
     observedURL = next;
@@ -796,6 +798,7 @@
     const context = current;
     if (!context || !context.account.isConnected || records.some(r =>
       context.account.contains(r.target) ||
+      (r.type === 'characterData' && !!r.target.parentElement?.closest(tenant.accountSelector)) ||
       [...r.addedNodes].some(n => n !== host && n.nodeType === 1) ||
       [...r.removedNodes].some(hasAccount) ||
       (r.type === 'attributes' && (r.target.contains(context.account) || hasAccount(r.target) ||
