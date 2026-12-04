@@ -146,8 +146,8 @@ function update(base: string, parent: string, tree: string, version: string, url
   }
   if (git('cat-file', '-t', tree) !== 'tree') throw new Error('Expected a tree object.');
   const title = `chore(release): v${version}`;
-  const body = `Release **v${version}**. Merge this PR to approve tagging and Chrome Web Store submission.\n\n` +
-    `[Download the tested preview ZIP](${url}). No Store submission occurred.\n\n` +
+  const body = `Release **v${version}**. Merge this PR to approve tagging, GitHub Release publication, and Chrome Web Store submission.\n\n` +
+    `[Download the tested preview ZIP](${url}). No GitHub Release or Store submission occurred.\n\n` +
     `If main advances, wait for this PR to refresh before merging.\n\nTested base: \`${parent}\`\nTested tree: \`${tree}\`.`;
   if (!matchesPreview) {
     const commit = git('commit-tree', tree, '-p', parent, '-m', title);
