@@ -63,3 +63,17 @@ export async function startLayoutChrome(command: string[], timeoutMs = 15_000) {
   }
   throw new Error('Unreachable Chrome startup state');
 }
+
+// A fresh browser can recover an interrupted DevTools connection, but must never
+// hide a layout assertion failure or a test that did not report a result.
+export class DevToolsConnectionError extends Error {}
+
+export async function withDevToolsRetry<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (!(error instanceof DevToolsConnectionError)) throw error;
+    console.warn(error.message + '\nRetrying the Chrome fixture once with a fresh browser.');
+    return await run();
+  }
+}

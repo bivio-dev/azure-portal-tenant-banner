@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { startLayoutChrome } from './start-layout-chrome';
+import { DevToolsConnectionError, withDevToolsRetry, startLayoutChrome } from './start-layout-chrome';
 import { waitForLayoutResult } from './wait-for-layout-result';
 
 const sources = await Promise.all(['tenant.js', 'banner.js'].map(name =>
@@ -367,15 +367,22 @@ async function run(html: string) {
   let socket: WebSocket | undefined;
   const exceptions: string[] = [];
   try {
-    const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`, {signal: AbortSignal.timeout(5_000)})).json() as
-      {type:string; webSocketDebuggerUrl:string}[];
+    const response = await fetch(`http://127.0.0.1:${port}/json/list`, {signal: AbortSignal.timeout(5_000)})
+      .catch(error => { throw new DevToolsConnectionError(`Chrome DevTools target discovery failed: ${error.message}`); });
+    if (!response.ok) throw new Error(`Chrome DevTools target discovery returned HTTP ${response.status}`);
+    const targets = await response.json() as {type:string; webSocketDebuggerUrl:string}[];
     const page = targets.find(target => target.type === 'page');
-    if (!page) throw new Error('Chrome did not expose a page target');
+    if (!page) throw new DevToolsConnectionError('Chrome DevTools did not expose a page target');
     const ws = socket = new WebSocket(page.webSocketDebuggerUrl);
     await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Chrome DevTools connection timed out')), 5_000);
+      const fail = (detail: string) => {
+        clearTimeout(timer);
+        reject(new DevToolsConnectionError(detail));
+      };
+      const timer = setTimeout(() => fail('Chrome DevTools connection timed out'), 5_000);
       ws.onopen = () => { clearTimeout(timer); resolve(); };
-      ws.onerror = () => { clearTimeout(timer); reject(new Error('Chrome DevTools connection failed')); };
+      ws.onerror = () => fail('Chrome DevTools connection failed');
+      ws.onclose = () => fail('Chrome DevTools closed before connecting');
     });
     ws.addEventListener('message', event => {
       const message = JSON.parse(String(event.data));
@@ -387,20 +394,32 @@ async function run(html: string) {
     let id = 0;
     const call = (method: string, params: object = {}) => new Promise<any>((resolve, reject) => {
       const mine = ++id;
-      const timer = setTimeout(() => {
+      if (ws.readyState !== WebSocket.OPEN) {
+        reject(new DevToolsConnectionError(`Chrome DevTools disconnected before ${method}`));
+        return;
+      }
+      const timer = setTimeout(() => fail(`Chrome DevTools did not answer ${method}`), 5_000);
+      function cleanup() {
+        clearTimeout(timer);
         ws.removeEventListener('message', reply);
-        reject(new Error(`Chrome DevTools did not answer ${method}`));
-      }, 5_000);
+        ws.removeEventListener('close', disconnected);
+      }
+      function fail(detail: string) {
+        cleanup();
+        reject(new DevToolsConnectionError(detail));
+      }
+      function disconnected() { fail(`Chrome DevTools disconnected during ${method}`); }
       function reply(event: MessageEvent) {
         const message = JSON.parse(String(event.data));
         if (message.id !== mine) return;
-        clearTimeout(timer);
-        ws.removeEventListener('message', reply);
+        cleanup();
         if (message.error) reject(new Error(`${method}: ${message.error.message}`));
         else resolve(message.result);
       }
       ws.addEventListener('message', reply);
-      ws.send(JSON.stringify({ id: mine, method, params }));
+      ws.addEventListener('close', disconnected);
+      try { ws.send(JSON.stringify({ id: mine, method, params })); }
+      catch { fail(`Chrome DevTools could not send ${method}`); }
     });
     await call('Runtime.enable');
     const navigation = await call('Page.navigate', {url: 'data:text/html;charset=utf-8;base64,' + Buffer.from(html).toString('base64')});
@@ -414,7 +433,9 @@ async function run(html: string) {
     });
   } catch (error) {
     const diagnostics = [...exceptions, stderr()].filter(Boolean).join('\n');
-    throw new Error(`${error instanceof Error ? error.message : error}${diagnostics ? '\n' + diagnostics : ''}`);
+    const detail = `${error instanceof Error ? error.message : error}${diagnostics ? '\n' + diagnostics : ''}`;
+    if (error instanceof DevToolsConnectionError) throw new DevToolsConnectionError(detail);
+    throw new Error(detail);
   } finally {
     socket?.close();
     await close();
@@ -422,7 +443,7 @@ async function run(html: string) {
 }
 
 for (const lang of ['ja', 'en']) {
-  try { await run(page(lang)); }
+  try { await withDevToolsRetry(() => run(page(lang))); }
   catch (error) { throw new Error(`${lang}: ${error instanceof Error ? error.message : error}`); }
   console.log(`Chrome layout (${lang}): header, scroll, resize, responsive account, panels and cleanup passed.`);
 }
