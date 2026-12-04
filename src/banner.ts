@@ -111,13 +111,13 @@
       background:color-mix(in srgb,var(--danger) 10%,var(--surface)); }
     .error.ok { border-inline-start-color:var(--ok); background:color-mix(in srgb,var(--ok) 10%,var(--surface)); }
     .actions { padding-top:4px; } .push { margin-inline-start:auto; }
-    .actions button,.row-edit,.row-switch { min-height:32px; padding:0 14px; border-radius:4px; font-weight:600;
+    .actions button,.row-edit,.row-switch,.row-new-tab { min-height:32px; padding:0 14px; border-radius:4px; font-weight:600;
       color:var(--text); background:var(--surface); border:1px solid var(--stroke); }
-    :is(.actions button,.row-edit,.row-switch):hover:not(:disabled) { background:var(--subtle); }
+    :is(.actions button,.row-edit,.row-switch,.row-new-tab):hover:not(:disabled) { background:var(--subtle); }
     .actions .primary { color:#fff; background:var(--brand); border-color:transparent; }
     .actions .primary:hover:not(:disabled) { background:var(--brand-hover); }
     .actions .danger { color:var(--danger); }
-    :is(.actions button,.row-edit,.row-switch):disabled { opacity:.45; }
+    :is(.actions button,.row-edit,.row-switch,.row-new-tab):disabled { opacity:.45; }
 
     .tenant-list { list-style:none; margin:0; padding:4px; display:grid; align-content:start; gap:2px; overflow:auto;
       border:1px solid var(--stroke); border-radius:6px; }
@@ -130,7 +130,7 @@
     .row-domain { font:600 13px/1.3 var(--mono); overflow-wrap:anywhere; }
     .row-name { font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
     .row-note { font-size:11px; font-weight:600; color:var(--accent); } .row-note.warn { color:var(--danger); }
-    .row-edit,.row-switch { flex:none; display:grid; place-items:center; width:30px; height:30px; min-height:30px; padding:0; }
+    .row-edit,.row-switch,.row-new-tab { flex:none; display:grid; place-items:center; width:30px; height:30px; min-height:30px; padding:0; }
     .tenant-search { width:100%; min-width:0; }
     .row-directory { font-size:12px; overflow-wrap:anywhere; }
     .editor { display:grid; gap:10px; padding:12px; border-radius:6px; border:1px solid var(--stroke); }
@@ -146,6 +146,10 @@
       .bar { column-gap:6px; padding-inline:6px; }
       .lead,.readout span { display:none; }
       .readout code { font-size:13px; }
+      .tenant-row { gap:4px; padding-inline:4px; }
+      .row-main { gap:6px; }
+      .chip { width:20px; height:20px; }
+      .row-edit,.row-switch,.row-new-tab { width:28px; height:28px; min-height:28px; }
     }
   `);
   shadow.adoptedStyleSheets = [sheet];
@@ -231,7 +235,7 @@
   type Edit = {context:VerifiedContext; base:string; style:string; stale:boolean; busy:boolean; note:string};
   type Admin = {context:VerifiedContext; base:Map<string,string>; selected:Set<string>; target:string | null;
     style:string; picked:boolean; stale:boolean; busy:boolean; note:string; done:string};
-  type Row = {li:HTMLElement; check:HTMLInputElement; chip:HTMLElement; directory:HTMLElement; name:HTMLElement; note:HTMLElement; edit:HTMLButtonElement; switchTo:HTMLButtonElement};
+  type Row = {li:HTMLElement; check:HTMLInputElement; chip:HTMLElement; directory:HTMLElement; name:HTMLElement; note:HTMLElement; edit:HTMLButtonElement; switchTo:HTMLButtonElement; newTab:HTMLButtonElement};
   const prefs = new Map<string,TenantPreference>();
   const rows = new Map<string,Row>();
   const directoryNameKey = 'azureTenantBannerDirectory:';
@@ -388,35 +392,41 @@
       const directory = make('span', 'row-directory');
       const editButton = make('button', 'row-edit') as HTMLButtonElement;
       const switchButton = make('button', 'row-switch') as HTMLButtonElement;
+      const newTabButton = make('button', 'row-new-tab') as HTMLButtonElement;
       check.type = 'checkbox'; check.setAttribute('aria-label', t('selectRow', domain));
       chip.setAttribute('aria-hidden', 'true'); code.textContent = domain;
-      editButton.type = switchButton.type = 'button';
+      editButton.type = switchButton.type = newTabButton.type = 'button';
       editButton.innerHTML = icon('<path d="m3 10.5-.5 3 3-.5 8-8-2.5-2.5zM9.5 4l2.5 2.5"/>');
       switchButton.innerHTML = icon('<path d="M2.5 5h11m-3-3 3 3-3 3M13.5 11h-11m3-3-3 3 3 3"/>');
+      newTabButton.innerHTML = icon('<path d="M9 3h4v4m0-4L7 9m1-5H4a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V8"/>');
       editButton.title = t('editRow', domain); editButton.setAttribute('aria-label', editButton.title);
       switchButton.title = t('switchRowHelp', domain); switchButton.setAttribute('aria-label', t('switchRow', domain));
+      newTabButton.title = t('openRowNewTab', domain); newTabButton.setAttribute('aria-label', newTabButton.title);
       check.addEventListener('change', () => {
         if (!admin || admin.stale || admin.busy || admin.target) return;
         if (check.checked) admin.selected.add(domain); else admin.selected.delete(domain);
         admin.note = admin.done = ''; updateAdmin();
       });
       editButton.addEventListener('click', () => startEdit(domain));
-      switchButton.addEventListener('click', () => switchDirectory(domain));
-      text.append(code, directory, name, note); main.append(check, chip, text); li.append(main, editButton, switchButton);
-      rows.set(domain, {li, check, chip, directory, name, note, edit:editButton, switchTo:switchButton});
+      switchButton.addEventListener('click', () => openDirectory(domain, false));
+      newTabButton.addEventListener('click', () => openDirectory(domain, true));
+      text.append(code, directory, name, note); main.append(check, chip, text); li.append(main, editButton, switchButton, newTabButton);
+      rows.set(domain, {li, check, chip, directory, name, note, edit:editButton, switchTo:switchButton, newTab:newTabButton});
       return li;
     });
     list.replaceChildren(...items);
   }
-  function switchDirectory(domain: string) {
+  function openDirectory(domain: string, newTab: boolean) {
     transition();
-    const a = admin;
-    if (!a || a.stale || a.busy || a.target || (a.picked && a.selected.size) || !current?.domain ||
-        current.domain === domain || tenant.domain(domain) !== domain || rows.get(domain)?.li.hidden !== false ||
+    const a = admin, row = rows.get(domain);
+    if (!a || !row || row.li.hidden || (newTab ? row.newTab.disabled : row.switchTo.disabled) ||
+        !current?.domain || tenant.domain(domain) !== domain ||
         !prefs.has(domain) || tenant.sig(prefs.get(domain)) !== a.base.get(domain)) return;
     // The URL requests navigation only. The new page still verifies identity from the Portal account area.
+    const url = 'https://portal.azure.com/' + encodeURIComponent(domain);
+    if (newTab) { window.open(url, '_blank', 'noopener,noreferrer'); return; }
     closeAdmin(false);
-    location.assign('https://portal.azure.com/' + encodeURIComponent(domain));
+    location.assign(url);
   }
   const fold = (value: string) => value.normalize('NFKC').toLowerCase();
   const match = (domain: string, query: string) => !query ||
@@ -451,6 +461,7 @@
       row.note.hidden = !row.note.textContent;
       row.check.checked = a.selected.has(domain);
       row.check.disabled = row.edit.disabled = lock || !!a.target || moved;
+      row.newTab.disabled = row.edit.disabled;
       row.switchTo.disabled = row.edit.disabled || domain === current?.domain || (a.picked && a.selected.size > 0);
     }
     editorTarget.textContent = a.target ? t('editTarget', a.target) :

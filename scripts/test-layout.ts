@@ -160,7 +160,8 @@ frame.onload = async () => {
       'manager must list every saved domain without truncation');
     const searchTenants = root.querySelector('.tenant-search'), tenantRows = root.querySelectorAll('.tenant-row');
     searchTenants.value = 'other'; searchTenants.dispatchEvent(new Event('input'));
-    check(tenantRows[0].hidden && !tenantRows[1].hidden && tenantRows[1].querySelector('.row-switch').getClientRects().length > 0,
+    check(tenantRows[0].hidden && !tenantRows[1].hidden && tenantRows[1].querySelector('.row-switch').getClientRects().length > 0 &&
+      tenantRows[1].querySelector('.row-new-tab').getBoundingClientRect().left >= tenantRows[1].querySelector('.row-switch').getBoundingClientRect().right,
       'manager search filters the list while keeping the two row actions visible');
     searchTenants.value = ''; searchTenants.dispatchEvent(new Event('input'));
     root.querySelectorAll('.row-check')[1].click();

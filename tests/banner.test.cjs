@@ -51,7 +51,7 @@ function createFixture({seed = {}, getPrefs, onGet, lang = 'ja'} = {}) {
   const originalSheet={};
   const a={header:{},account:{},domain:'a.example.com',name:'A'}, b={...a,domain:'b.example.com',name:'B'};
   let live=a, observe, observed;
-  const store={...seed}, writes=[], log=[], windows={}, changed=[], navigated=[];
+  const store={...seed}, writes=[], log=[], windows={}, changed=[], navigated=[], opened=[];
   const notify = changes => queueMicrotask(() => changed.forEach(fn => fn(changes,'local')));
   const pick = keys => keys == null ? {...store} : Object.fromEntries([keys].flat().filter(k => k in store).map(k => [k,store[k]]));
   const sandbox={
@@ -62,7 +62,7 @@ function createFixture({seed = {}, getPrefs, onGet, lang = 'ja'} = {}) {
       constructor(callback) { observe=callback; }
       observe(_root, options) { observed=options; }
     },
-    window:{addEventListener:(event,fn)=>{windows[event]=fn;}},
+    window:{open:(...args)=>opened.push(args), addEventListener:(event,fn)=>{windows[event]=fn;}},
     document:{adoptedStyleSheets:[originalSheet],documentElement:root,addEventListener(){},
       createElement:tag=>{ if (tag==='div') return element('host'); const el=new El(tag); created.push(el); return el; }},
     chrome:{i18n:i18n(lang), storage:{onChanged:{addListener(fn){changed.push(fn);}},local:{
@@ -78,11 +78,11 @@ function createFixture({seed = {}, getPrefs, onGet, lang = 'ja'} = {}) {
   const swatch = (title, group) => created.filter(el => el.className === 'swatch' && el.title === title)[group === 'admin' ? 1 : 0];
   function rows() {
     return Object.fromEntries(element('.tenant-list').children.map(li => {
-      const [main, edit, switchTo] = li.children, [check, chip, text] = main.children, [domain, directory, name, note] = text.children;
-      return [domain.textContent, {li, check, chip, directory, name, note, edit, switchTo, select(on = true) { check.checked = on; check.fire('change'); }}];
+      const [main, edit, switchTo, newTab] = li.children, [check, chip, text] = main.children, [domain, directory, name, note] = text.children;
+      return [domain.textContent, {li, check, chip, directory, name, note, edit, switchTo, newTab, select(on = true) { check.checked = on; check.fire('change'); }}];
     }));
   }
-  return {a,b,root,shadow,windows,document:sandbox.document,originalSheet,store,writes,log,element,swatch,rows,navigated,
+  return {a,b,root,shadow,windows,document:sandbox.document,originalSheet,store,writes,log,element,swatch,rows,navigated,opened,
     press:key=>element(key).fire('click'),
     external(key,value) { if (value === undefined) delete store[key]; else store[key]=value; notify({[key]:{newValue:value}}); },
     changeDirectory(next) {live=next; windows.hashchange();},
@@ -542,5 +542,22 @@ test('a cross-tab rename that hides a selected row cancels an in-flight bulk sav
   assert.equal(f.rows()[B].li.hidden,true);
   assert.equal(f.rows()[B].check.checked,false);
   assert.equal(f.store[K(B)].style,'#2E7D32','the disappeared target is not written');
+  assert.deepEqual(f.writes,[]);
+});
+
+test('open in a new tab preserves the current Portal tab and rejects stale or hidden rows', async () => {
+  const A='a.example.com', B='b.example.com';
+  const f=createFixture({seed:{[K(A)]:pref('A','#C62828'),[K(B)]:pref('B','#2E7D32')}});
+  await flush();
+  f.press('.admin'); const rows=f.rows(), search=f.element('.tenant-search');
+  rows[B].newTab.click();
+  assert.deepEqual(f.opened,[['https://portal.azure.com/b.example.com','_blank','noopener,noreferrer']]);
+  assert.deepEqual(f.navigated,[]);
+  assert.equal(f.element('.admin-panel').hidden,false);
+  assert.equal(rows[A].newTab.disabled,false, 'a second tab may open the currently verified directory');
+  search.value=A; search.fire('input'); rows[B].newTab.fire('click');
+  search.value=''; search.fire('input');
+  f.changeDirectory({...f.a, name:'', domain:null}); rows[B].newTab.fire('click');
+  assert.equal(f.opened.length,1);
   assert.deepEqual(f.writes,[]);
 });

@@ -130,6 +130,14 @@
       }
     }
   },
+  "openRowNewTab": {
+    "message": "Open $DOMAIN$ in a new tab",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
   "switchRowHelp": {
     "message": "Open $DOMAIN$ in Azure Portal in this tab. You may need to sign in again.",
     "placeholders": {
