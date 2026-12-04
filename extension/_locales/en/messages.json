@@ -3,7 +3,7 @@
     "message": "Azure Portal Tenant Banner"
   },
   "extDescription": {
-    "message": "Shows the current directory above the Azure Portal header."
+    "message": "Color-code Azure Portal tenants, see where you are at a glance, and switch to a saved tenant in the same tab or a new one."
   },
   "lang": {
     "message": "en"

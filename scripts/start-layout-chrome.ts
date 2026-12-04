@@ -63,3 +63,29 @@ export async function startLayoutChrome(command: string[], timeoutMs = 15_000) {
   }
   throw new Error('Unreachable Chrome startup state');
 }
+
+// A fresh browser can recover an interrupted DevTools connection, but must never
+// hide a layout assertion failure or a test that did not report a result.
+export class DevToolsConnectionError extends Error {}
+
+export async function readDevToolsTargets(port: string, request: typeof fetch = fetch) {
+  const response = await request(`http://127.0.0.1:${port}/json/list`, {signal: AbortSignal.timeout(5_000)})
+    .catch(error => { throw new DevToolsConnectionError(`Chrome DevTools target discovery failed: ${error.message}`); });
+  if (!response.ok) throw new Error(`Chrome DevTools target discovery returned HTTP ${response.status}`);
+  // Headers can arrive before a timeout or reset while consuming the body.
+  const body = await response.text().catch(error => {
+    throw new DevToolsConnectionError(`Chrome DevTools target response interrupted: ${error.message}`);
+  });
+  // Invalid JSON is a protocol error, not an interrupted connection.
+  return JSON.parse(body) as {type: string; webSocketDebuggerUrl: string}[];
+}
+
+export async function withDevToolsRetry<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (!(error instanceof DevToolsConnectionError)) throw error;
+    console.warn(error.message + '\nRetrying the Chrome fixture once with a fresh browser.');
+    return await run();
+  }
+}

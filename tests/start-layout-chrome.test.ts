@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startLayoutChrome } from '../scripts/start-layout-chrome';
+import { DevToolsConnectionError, readDevToolsTargets, startLayoutChrome, withDevToolsRetry } from '../scripts/start-layout-chrome';
 
 async function withFakeChrome(mode: string, run: (command: string[], attempts: string) => Promise<void>) {
   const dir = mkdtempSync(join(tmpdir(), 'fake-layout-chrome-'));
@@ -60,4 +60,56 @@ test('an early Chrome exit fails without a retry and includes stderr', async () 
     expect(profiles).toHaveLength(1);
     expect(existsSync(profiles[0]!)).toBe(false);
   });
+});
+
+test('a DevTools transport failure retries the fixture once and can recover', async () => {
+  let attempts = 0;
+  const result = await withDevToolsRetry(async () => {
+    if (++attempts === 1) throw new DevToolsConnectionError('target discovery timed out');
+    return 'pass';
+  });
+  expect(result).toBe('pass');
+  expect(attempts).toBe(2);
+});
+
+test('a persistent DevTools failure stops after one retry', async () => {
+  let attempts = 0;
+  await expect(withDevToolsRetry(async () => {
+    throw new DevToolsConnectionError('disconnected on attempt ' + ++attempts);
+  })).rejects.toThrow('disconnected on attempt 2');
+  expect(attempts).toBe(2);
+});
+
+test('fixture assertion and result timeout errors are not retried', async () => {
+  for (const reason of ['wrong banner color', 'fixture did not report a result']) {
+    let attempts = 0;
+    await expect(withDevToolsRetry(async () => {
+      attempts++;
+      throw new Error(reason);
+    })).rejects.toThrow(reason);
+    expect(attempts).toBe(1);
+  }
+});
+
+test('target response interrupted after headers is retried with a fresh run', async () => {
+  let attempts = 0;
+  const request = Object.assign(async () => {
+    if (++attempts === 1) return new Response(new ReadableStream({
+      pull(controller) { controller.error(new Error('connection reset')); },
+    }));
+    return Response.json([{type: 'page', webSocketDebuggerUrl: 'ws://127.0.0.1:45678/devtools/page/1'}]);
+  }, {preconnect() {}});
+  const targets = await withDevToolsRetry(() => readDevToolsTargets('45678', request));
+  expect(attempts).toBe(2);
+  expect(targets[0].type).toBe('page');
+});
+
+test('target response with invalid JSON fails without retry', async () => {
+  let attempts = 0;
+  const request = Object.assign(async () => {
+    attempts++;
+    return new Response('not JSON');
+  }, {preconnect() {}});
+  await expect(withDevToolsRetry(() => readDevToolsTargets('45678', request))).rejects.toBeInstanceOf(SyntaxError);
+  expect(attempts).toBe(1);
 });
