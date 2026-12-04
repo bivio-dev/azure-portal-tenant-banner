@@ -240,6 +240,30 @@ test('returning from directory settings rechecks an account update not yet rende
   assert.equal(f.element('.readout code').textContent, f.a.domain);
 });
 
+test('returning to unscoped home keeps the new verified directory from settings', async () => {
+  const f=createFixture({initialURL:'https://portal.azure.com/#home'});
+  await flush();
+  f.changeScope('#settings/directory');
+  f.changeDirectory(f.b);
+  f.changeScope('#home');
+  assert.equal(f.element('.readout code').textContent, f.b.domain);
+  f.returnFromBackground(f.b, 'focus');
+  assert.equal(f.element('.manage').disabled, false);
+});
+
+test('replacing the account node in the same directory does not hold its color', async () => {
+  const f=createFixture({initialURL:'https://portal.azure.com/#@a.example.com/home',
+    seed:{[K('a.example.com')]:pref('A production','#C62828')}});
+  await flush();
+  f.press('.manage');
+  f.changeScope('#settings/directory');
+  f.changeDirectory({...f.a,account:{}});
+  f.changeScope('#@a.example.com/home');
+  assert.equal(f.element('.readout code').textContent, f.a.domain);
+  assert.equal(f.element('.bar').style.backgroundColor, '#C62828');
+  assert.ok(f.element('.save').disabled, 'an editor for the replaced node stays stale');
+});
+
 test('losing route scope anywhere else does not accept leftover account evidence', async () => {
   const f=createFixture({initialURL:'https://portal.azure.com/#@a.example.com/home'});
   await flush();

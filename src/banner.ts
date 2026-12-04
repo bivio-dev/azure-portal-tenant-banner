@@ -247,7 +247,7 @@
   let routeHold: VerifiedContext | null = null;
   let storageReady = false, storageFailed = false, queued = false, observedURL = new URL(location.href);
   let observedScope = routeScope(observedURL);
-  let directoryEntry: TenantContext | null = null;
+  let directoryEntryDomain: string | null = null;
 
   const paletteKey = tenant.key + 'palette:';
   const savedColors = new Set<string>();
@@ -561,22 +561,23 @@
     const next = new URL(location.href), scope = routeScope(next);
     const wasSettings = directorySettings(observedURL);
     // Opening settings is not a switch. Returning to the same URL scope is likewise
-    // neutral only if the verified account context did not change in settings.
+    // neutral unless a different verified domain appeared in settings. Editor staleness
+    // still considers the account node, independently of this navigation guard.
     if (directorySettings(next)) {
-      if (!wasSettings) directoryEntry = current;
+      if (!wasSettings) directoryEntryDomain = current?.domain ?? null;
     } else {
       let previous = current;
       let changedInSettings = false;
-      if (wasSettings && scope === observedScope && directoryEntry?.domain) {
-        if (tenant.same(directoryEntry, current)) previous = tenant.read();
-        changedInSettings = !tenant.same(directoryEntry, previous);
+      if (wasSettings && scope !== null && scope === observedScope && directoryEntryDomain) {
+        if (current?.domain === directoryEntryDomain) previous = tenant.read();
+        changedInSettings = !!previous?.domain && previous.domain !== directoryEntryDomain;
       }
       if (scope !== observedScope || changedInSettings) {
         routeHold = previous && previous.domain !== null ? previous : routeHold;
         invalidate();
       }
       observedScope = scope;
-      directoryEntry = null;
+      directoryEntryDomain = null;
     }
     observedURL = next;
     sync();
