@@ -3,7 +3,7 @@
     "message": "Azure Portal テナントバナー"
   },
   "extDescription": {
-    "message": "Azure Portal のヘッダーの上に現在のディレクトリを表示します。"
+    "message": "Azure Portalのテナントを色分け。今いる環境をひと目で確認し、登録済みテナントへの切り替えや別タブでの表示も簡単に。"
   },
   "lang": {
     "message": "ja"
