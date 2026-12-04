@@ -5,13 +5,14 @@
 <p align="center">
   <a href="https://chromewebstore.google.com/detail/clmgfmijlpccnehlhniccegfoccafbli"><img src="https://img.shields.io/chrome-web-store/v/clmgfmijlpccnehlhniccegfoccafbli?label=Chrome%20Web%20Store&amp;logo=googlechrome" alt="Published Chrome Web Store version"></a>
   <a href="https://github.com/bivio-dev/azure-portal-tenant-banner/releases/latest"><img src="https://img.shields.io/github/v/release/bivio-dev/azure-portal-tenant-banner?label=GitHub%20Release&amp;logo=github" alt="Latest GitHub release"></a>
-  <a href="https://github.com/bivio-dev/azure-portal-tenant-banner/actions/workflows/package.yml"><img src="https://github.com/bivio-dev/azure-portal-tenant-banner/actions/workflows/package.yml/badge.svg?branch=main&amp;event=push" alt="CI status on main"></a>
+  <a href="https://github.com/bivio-dev/azure-portal-tenant-banner/actions/workflows/package.yml"><img src="https://img.shields.io/github/actions/workflow/status/bivio-dev/azure-portal-tenant-banner/package.yml?branch=main&amp;event=push&amp;label=Build" alt="CI status on main"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/bivio-dev/azure-portal-tenant-banner?label=License" alt="MIT license"></a>
+  <a href="https://chromewebstore.google.com/detail/clmgfmijlpccnehlhniccegfoccafbli"><img src="https://img.shields.io/chrome-web-store/users/clmgfmijlpccnehlhniccegfoccafbli?label=Users" alt="Chrome Web Store users"></a>
+  <a href="https://chromewebstore.google.com/detail/clmgfmijlpccnehlhniccegfoccafbli"><img src="https://img.shields.io/chrome-web-store/rating/clmgfmijlpccnehlhniccegfoccafbli?label=Rating" alt="Chrome Web Store rating"></a>
 </p>
 
 <p align="center">
-  <strong><a href="https://chromewebstore.google.com/detail/clmgfmijlpccnehlhniccegfoccafbli">Install from the Chrome Web Store</a></strong>
-  · <strong>English</strong> · <a href="README.ja.md">日本語</a>
+  <strong>English</strong> · <a href="README.ja.md">日本語</a>
 </p>
 
 ![Contoso production with a yellow-and-black banner and Contoso test with a green banner](store-assets/en/01-tenant-switching.png)
@@ -33,7 +34,7 @@
 
 ## Getting started
 
-1. Install the extension and open [Azure Portal](https://portal.azure.com/). Reload any Portal tabs you already had open.
+1. [Install the extension](https://chromewebstore.google.com/detail/clmgfmijlpccnehlhniccegfoccafbli) and open [Azure Portal](https://portal.azure.com/). Reload any Portal tabs you already had open.
 2. Select **Register** or **Settings** in the banner to save an alias or color for the current tenant.
 3. Use **Manage** to edit settings or open a saved tenant. In narrow windows these controls move into the three-dot menu.
 

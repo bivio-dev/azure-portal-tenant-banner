@@ -5,13 +5,14 @@
 <p align="center">
   <a href="https://chromewebstore.google.com/detail/clmgfmijlpccnehlhniccegfoccafbli?hl=ja"><img src="https://img.shields.io/chrome-web-store/v/clmgfmijlpccnehlhniccegfoccafbli?label=Chrome%20Web%20Store&amp;logo=googlechrome" alt="Chrome ウェブストアで公開中のバージョン"></a>
   <a href="https://github.com/bivio-dev/azure-portal-tenant-banner/releases/latest"><img src="https://img.shields.io/github/v/release/bivio-dev/azure-portal-tenant-banner?label=GitHub%20Release&amp;logo=github" alt="GitHubの最新リリース"></a>
-  <a href="https://github.com/bivio-dev/azure-portal-tenant-banner/actions/workflows/package.yml"><img src="https://github.com/bivio-dev/azure-portal-tenant-banner/actions/workflows/package.yml/badge.svg?branch=main&amp;event=push" alt="mainのCIステータス"></a>
+  <a href="https://github.com/bivio-dev/azure-portal-tenant-banner/actions/workflows/package.yml"><img src="https://img.shields.io/github/actions/workflow/status/bivio-dev/azure-portal-tenant-banner/package.yml?branch=main&amp;event=push&amp;label=Build" alt="mainのCIステータス"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/bivio-dev/azure-portal-tenant-banner?label=License" alt="MITライセンス"></a>
+  <a href="https://chromewebstore.google.com/detail/clmgfmijlpccnehlhniccegfoccafbli?hl=ja"><img src="https://img.shields.io/chrome-web-store/users/clmgfmijlpccnehlhniccegfoccafbli?label=Users" alt="ストアの利用者数"></a>
+  <a href="https://chromewebstore.google.com/detail/clmgfmijlpccnehlhniccegfoccafbli?hl=ja"><img src="https://img.shields.io/chrome-web-store/rating/clmgfmijlpccnehlhniccegfoccafbli?label=Rating" alt="ストアでの評価"></a>
 </p>
 
 <p align="center">
-  <strong><a href="https://chromewebstore.google.com/detail/clmgfmijlpccnehlhniccegfoccafbli?hl=ja">Chrome ウェブストアからインストール</a></strong>
-  · <a href="README.md">English</a> · <strong>日本語</strong>
+  <a href="README.md">English</a> · <strong>日本語</strong>
 </p>
 
 ![Contosoの本番環境は黄黒縞、検証環境は緑のバナー](store-assets/ja/01-tenant-switching.png)
@@ -33,7 +34,7 @@
 
 ## 使い方
 
-1. 拡張をインストールして [Azure Portal](https://portal.azure.com/) を開きます。開いていたタブは再読み込みしてください。
+1. [拡張をインストール](https://chromewebstore.google.com/detail/clmgfmijlpccnehlhniccegfoccafbli?hl=ja)して [Azure Portal](https://portal.azure.com/) を開きます。開いていたタブは再読み込みしてください。
 2. バナーの「登録」または「設定」から、現在のテナントの別名や色を保存します。
 3. 「管理」で設定を編集したり、登録済みのテナントを開いたりします。ウィンドウが狭いときは三点メニューにまとまります。
 
