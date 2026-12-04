@@ -1,109 +1,67 @@
-# Azure Portal Tenant Banner
+<p align="center"><img src="extension/icons/icon128.png" width="72" height="72" alt=""></p>
+<h1 align="center">Azure Portal Tenant Banner</h1>
+<p align="center">See which Azure tenant you’re working in at a glance.</p>
 
-**English** | [日本語](README.ja.md)
+<p align="center">
+  <a href="https://chromewebstore.google.com/detail/clmgfmijlpccnehlhniccegfoccafbli"><img src="https://img.shields.io/chrome-web-store/v/clmgfmijlpccnehlhniccegfoccafbli?label=Chrome%20Web%20Store&amp;logo=googlechrome" alt="Published Chrome Web Store version"></a>
+  <a href="https://github.com/bivio-dev/azure-portal-tenant-banner/releases/latest"><img src="https://img.shields.io/github/v/release/bivio-dev/azure-portal-tenant-banner?label=GitHub%20Release&amp;logo=github" alt="Latest GitHub release"></a>
+  <a href="https://github.com/bivio-dev/azure-portal-tenant-banner/actions/workflows/package.yml"><img src="https://img.shields.io/github/actions/workflow/status/bivio-dev/azure-portal-tenant-banner/package.yml?branch=main&amp;event=push&amp;label=Build" alt="CI status on main"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/bivio-dev/azure-portal-tenant-banner?label=License" alt="MIT license"></a>
+  <a href="https://chromewebstore.google.com/detail/clmgfmijlpccnehlhniccegfoccafbli"><img src="https://img.shields.io/chrome-web-store/users/clmgfmijlpccnehlhniccegfoccafbli?label=Users" alt="Chrome Web Store users"></a>
+  <a href="https://chromewebstore.google.com/detail/clmgfmijlpccnehlhniccegfoccafbli"><img src="https://img.shields.io/chrome-web-store/rating/clmgfmijlpccnehlhniccegfoccafbli?label=Rating" alt="Chrome Web Store rating"></a>
+</p>
 
-A Chrome extension that shows the current Azure Portal directory (tenant) in a banner above the Portal header, so you can tell at a glance which directory you are working in. It is a visual aid only: it does not block, restrict, or authorize anything in Azure.
+<p align="center">
+  <strong>English</strong> · <a href="README.ja.md">日本語</a>
+</p>
+
+![Contoso production with a yellow-and-black banner and Contoso test with a green banner](store-assets/en/01-tenant-switching.png)
 
 ## Features
 
-- Shows the directory domain in the center of the banner, with the directory name next to it.
-- Optionally give a directory a label and a color: six presets, any custom color (picker or `#RRGGBB`), or yellow-and-black stripes. Text stays readable on any color, and the label appears as a chip at the left end.
-- **Register** / **Settings** edits the current directory. **Manage** lists every saved directory by domain, lets you edit one, or apply a color or pattern to several selected directories at once. Choosing a style only previews it until you apply.
-- In windows narrower than 768 px, **Register** / **Settings** and **Manage** move into one three-dot menu button.
-- The interface is in English or Japanese, following Chrome's UI language. Other languages use English. Your labels and Portal names are shown as they are.
-- Light and dark appearance follow your system setting. The banner keeps its own row, so it does not cover the Portal header.
+- **Tell tenants apart.** See your current directory name and domain above the Azure Portal header. Give each tenant an alias and a preset color, a custom color, or yellow-and-black stripes.
+- **Find and open a tenant.** Search your saved tenants by name, domain, or alias in **Manage**, then switch in the same tab or open the tenant in a new one.
+- **Reuse your colors.** Saving a custom color adds it to your palette. Apply a color or pattern to multiple tenants at once, or remove a custom color from the palette without changing tenants that already use it.
 
-## How it identifies the directory
+<details>
+<summary>See tenant search, switching, and the custom color palette</summary>
 
-- The domain is read only from the directory field in the Portal's account area, such as `Contoso (contoso.onmicrosoft.com)`. In narrow windows the Portal hides this text with CSS; it is still read when it belongs to the single visible account button.
-- If the domain cannot be verified, the banner turns gray and shows **? Unverified**. It never reuses a previous color or label, and saving is disabled. This happens, for example, while the Portal loads or switches directories, or when more than one account button or directory field is found.
-- The extension never infers a directory from the URL, your email address, the account button's label, explicitly hidden elements, or previously saved values.
-- Pages without a visible Portal account control show no banner.
-- If the directory changes while a panel is open, the panel locks until you reopen it. Before writing, the extension checks whether the selected entries still match what you saw.
+![The Manage panel filters saved tenants and offers same-tab and new-tab actions](store-assets/en/02-find-and-switch-tenants.png)
 
-## Limitations
+![The palette shows saved custom colors ready to reuse](store-assets/en/03-saved-custom-colors.png)
 
-- Works on `https://portal.azure.com/` only.
-- It depends on the Portal's page structure, which Microsoft can change. If the directory cannot be verified, the banner shows the unverified state or is hidden when the account control is unavailable.
-- Colors are per directory, not per subscription.
+</details>
 
-In **Manage**, search by directory name, domain, or your label. The pencil edits settings; the arrows open the selected directory in the same tab, and the button to their right opens it in a new tab. Azure may prompt you to sign in. For previously saved entries, the directory name becomes searchable after you visit that directory.
+## Getting started
 
-Custom colors are added to the palette when saved to a directory. You can remove a color from the palette without changing directories that already use it.
+1. [Install the extension](https://chromewebstore.google.com/detail/clmgfmijlpccnehlhniccegfoccafbli) and open [Azure Portal](https://portal.azure.com/). Reload any Portal tabs you already had open.
+2. Select **Register** or **Settings** in the banner to save an alias or color for the current tenant.
+3. Use **Manage** to edit settings or open a saved tenant. In narrow windows these controls move into the three-dot menu.
 
-## Install
+## Scope and privacy
 
-[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/clmgfmijlpccnehlhniccegfoccafbli). For local development, build from source and load it unpacked:
+- Works on `portal.azure.com`. Colors are per tenant, not per subscription. The banner is a visual cue and does not restrict Azure operations.
+- If the current tenant cannot be verified, the banner shows gray **Unverified** without reusing the previous tenant’s color or alias. Pages without a Portal account control show no banner.
+- Settings stay in your Chrome profile. The extension does not sync settings, collect analytics, send data externally, read authentication tokens or cookies, or call Azure APIs. See the [privacy policy](PRIVACY.md).
+- The UI follows Chrome’s language: Japanese when set to Japanese, English otherwise.
 
-1. Install [Bun](https://bun.sh/) (version in `package.json` → `packageManager`) and Google Chrome.
-2. Run:
-   ```sh
-   bun install --frozen-lockfile
-   bun run build
-   ```
-3. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, and select the `extension/` folder.
-4. Reload the Azure Portal.
+## Development and contributions
 
-To update, pull the latest source, run `bun run build` again, and reload the extension.
-
-## Privacy and permissions
-
-- **Permission:** `storage` only. The content script runs only on `https://portal.azure.com/*`.
-- **Storage:** registered directory names, labels and colors are saved in this Chrome profile with `chrome.storage.local`. They are not synced.
-- **No outbound requests:** the extension collects no analytics and does not make background requests. Switching directories opens a page on Azure Portal at your request. It does not read cookies or authentication tokens, and it does not call Azure APIs.
-
-## Development
+You’ll need [Bun](https://bun.sh/) (see `packageManager` in `package.json`) and Chrome.
 
 ```sh
 bun install --frozen-lockfile
+bun run build
 bun run typecheck
-bun run test          # builds, then runs unit tests and checks the release ZIP layout
-bun run test:layout   # layout and behavior checks in headless Chrome (set CHROME to use another binary)
-bun run package       # writes the Chrome Web Store ZIP to artifacts/
+bun run test
+bun run test:layout
+bun run package
 ```
 
-Source is strict TypeScript in `src/`. UI text is in `extension/_locales/{en,ja}/messages.json`. There are no runtime dependencies.
+To try a local build, turn on **Developer mode** at `chrome://extensions`, select **Load unpacked**, and choose the `extension/` folder. Packaging writes the distributable ZIP to `artifacts/`. Maintainers can find publishing instructions in the [release guide](docs/releasing.md).
 
-### Publishing a release
-
-Merges to the default branch reconcile a single `automation/release` PR for
-unreleased changes to shipped files. Use Conventional Commits (including
-squash-merge titles): `fix`, `perf` and `revert` bump patch, `feat` bumps
-minor, and `!` or a `BREAKING CHANGE` footer bumps major. CI/docs-only changes do not
-create releases. The PR links to a tested, non-publishing preview ZIP created by
-the default-branch workflow, even if checks on the bot PR require approval.
-
-**Merge the release PR to approve the update.** No manual dispatch is needed. A
-merge is accepted only if the release branch was current with the actual
-previous main commit and the final tree matches its tested preview. Use the
-latest preview and do not merge an out-of-date release PR; if a stale merge
-is rejected, revert the untagged version bump through a PR and let the workflow
-prepare a fresh release PR. Do not re-run the rejected merge or move any tag. After
-checking and registering the ZIP from the merged revision, the workflow creates
-the exact SemVer tag, attaches that ZIP to the GitHub Release, and independently
-submits it to Google. The Store update becomes public after Google approves it.
-
-Running **Build Chrome extension package** manually only prepares a preview.
-An authorized maintainer may still push an exact version tag on the default branch
-history when an external tag is needed; the workflow runs the same validation and
-submits its package. Do not move published tags. If only Store submission fails,
-check the Developer Dashboard. If either publishing job fails, re-run the failed
-job rather than rebuilding the ZIP or cutting a new tag.
-
-For initial setup, enable **Allow GitHub Actions to create and approve pull
-requests** where permitted by repository or organization policy. The workflow creates
-the release PR; it does not approve or merge it. Protect the default branch and
-restrict tag creation to trusted release maintainers and automation. Restrict the
-`chrome-web-store` environment to the default branch and eligible release tags.
-
-Configure the [Chrome Web Store API](https://developer.chrome.com/docs/webstore/using-api)
-with an OAuth client and offline refresh token authorized by a publisher that can
-publish the item, using scope `https://www.googleapis.com/auth/chromewebstore`.
-Keep `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`, and `CWS_REFRESH_TOKEN` only as GitHub
-Environment secrets. For external OAuth apps, [Testing refresh tokens expire
-after seven days](https://developers.google.com/identity/protocols/oauth2#expiration).
-Do not edit the Store draft during an automated submission.
+[Bug reports and suggestions](https://github.com/bivio-dev/azure-portal-tenant-banner/issues) and [pull requests](https://github.com/bivio-dev/azure-portal-tenant-banner/pulls) are welcome.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). This extension is independent and is not affiliated with Microsoft.
