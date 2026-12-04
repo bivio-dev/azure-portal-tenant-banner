@@ -6,6 +6,7 @@
   <a href="https://chromewebstore.google.com/detail/clmgfmijlpccnehlhniccegfoccafbli"><img src="https://img.shields.io/chrome-web-store/v/clmgfmijlpccnehlhniccegfoccafbli?label=Chrome%20Web%20Store&amp;logo=googlechrome" alt="Published Chrome Web Store version"></a>
   <a href="https://github.com/bivio-dev/azure-portal-tenant-banner/releases/latest"><img src="https://img.shields.io/github/v/release/bivio-dev/azure-portal-tenant-banner?label=GitHub%20Release&amp;logo=github" alt="Latest GitHub release"></a>
   <a href="https://github.com/bivio-dev/azure-portal-tenant-banner/actions/workflows/package.yml"><img src="https://github.com/bivio-dev/azure-portal-tenant-banner/actions/workflows/package.yml/badge.svg?branch=main&amp;event=push" alt="CI status on main"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/bivio-dev/azure-portal-tenant-banner?label=License" alt="MIT license"></a>
 </p>
 
 <p align="center">
