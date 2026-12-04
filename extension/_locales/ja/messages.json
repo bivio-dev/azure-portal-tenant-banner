@@ -130,6 +130,14 @@
       }
     }
   },
+  "openRowNewTab": {
+    "message": "$DOMAIN$ を新しいタブで開く",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
   "switchRowHelp": {
     "message": "このタブで Azure Portal の $DOMAIN$ を開きます。再ログインが必要な場合があります。",
     "placeholders": {

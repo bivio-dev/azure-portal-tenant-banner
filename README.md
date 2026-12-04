@@ -27,7 +27,7 @@ A Chrome extension that shows the current Azure Portal directory (tenant) in a b
 - It depends on the Portal's page structure, which Microsoft can change. If the directory cannot be verified, the banner shows the unverified state or is hidden when the account control is unavailable.
 - Colors are per directory, not per subscription.
 
-In **Manage**, search by directory name, domain, or your label. The pencil edits settings; the arrows open the selected directory in the same tab and may prompt you to sign in. For previously saved entries, the directory name becomes searchable after you visit that directory.
+In **Manage**, search by directory name, domain, or your label. The pencil edits settings; the arrows open the selected directory in the same tab, and the button to their right opens it in a new tab. Azure may prompt you to sign in. For previously saved entries, the directory name becomes searchable after you visit that directory.
 
 Custom colors are added to the palette when saved to a directory. You can remove a color from the palette without changing directories that already use it.
 
