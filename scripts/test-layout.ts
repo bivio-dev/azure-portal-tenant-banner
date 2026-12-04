@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { startLayoutChrome } from './start-layout-chrome';
+import { waitForLayoutResult } from './wait-for-layout-result';
 
 const sources = await Promise.all(['tenant.js', 'banner.js'].map(name =>
   Bun.file(join(import.meta.dir, '..', 'extension', name)).text()));
@@ -58,7 +59,7 @@ HTMLElement.prototype.attachShadow = function(init) {
 }
 </script>`;
 const page = (lang: string) => `<!doctype html><iframe style="width:900px;height:650px;border:0"></iframe>
-<output id="result">pending</output><script>
+<output id="result" data-status="pending"></output><script>
 const frame = document.querySelector('iframe'), result = document.querySelector('output');
 const tick = () => new Promise(resolve => setTimeout(resolve, 60));
 function check(ok, label) { if (!ok) throw new Error(label); }
@@ -349,8 +350,11 @@ frame.onload = async () => {
     nsaved.querySelector('.palette-remove').click();
     await until(() => nsaved.hidden, 'removing the last color hides the palette group');
     check(nbar.style.backgroundColor === assigned, 'removing a saved color preserves the tenant assignment');
-    result.textContent = 'PASS';
-  } catch (error) { result.textContent = String(error?.stack || error?.message || error || 'unknown fixture failure'); }
+    result.dataset.status = 'pass';
+  } catch (error) {
+    result.textContent = String(error?.stack || error?.message || error || 'unknown fixture failure');
+    result.dataset.status = 'fail';
+  }
 };
 const NARROW = ${JSON.stringify(fixture(lang, true)).replace(/<\/script/gi, '<\\/script')};
 frame.srcdoc = ${JSON.stringify(fixture(lang, false)).replace(/<\/script/gi, '<\\/script')};
@@ -359,36 +363,66 @@ frame.srcdoc = ${JSON.stringify(fixture(lang, false)).replace(/<\/script/gi, '<\
 // Real-time headless Chrome driven over its DevTools protocol: unlike --dump-dom with a virtual-time
 // budget, frames are rendered, so genuine window resize events reach the page.
 async function run(html: string) {
-  const { port, close } = await startLayoutChrome([chrome]);
+  const { port, close, stderr } = await startLayoutChrome([chrome]);
+  let socket: WebSocket | undefined;
+  const exceptions: string[] = [];
   try {
-    const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json() as {type:string; webSocketDebuggerUrl:string}[];
-    const socket = new WebSocket(targets.find(target => target.type === 'page')!.webSocketDebuggerUrl);
-    await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
-    let id = 0;
-    const call = (method: string, params: object) => new Promise<any>(resolve => {
-      const mine = ++id;
-      socket.addEventListener('message', function reply(event) {
-        const message = JSON.parse(String(event.data));
-        if (message.id === mine) { socket.removeEventListener('message', reply); resolve(message.result); }
-      });
-      socket.send(JSON.stringify({ id: mine, method, params }));
+    const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`, {signal: AbortSignal.timeout(5_000)})).json() as
+      {type:string; webSocketDebuggerUrl:string}[];
+    const page = targets.find(target => target.type === 'page');
+    if (!page) throw new Error('Chrome did not expose a page target');
+    const ws = socket = new WebSocket(page.webSocketDebuggerUrl);
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Chrome DevTools connection timed out')), 5_000);
+      ws.onopen = () => { clearTimeout(timer); resolve(); };
+      ws.onerror = () => { clearTimeout(timer); reject(new Error('Chrome DevTools connection failed')); };
     });
-    await call('Page.navigate', { url: 'data:text/html;charset=utf-8;base64,' + Buffer.from(html).toString('base64') });
-    let result = 'pending';
-    for (let i = 0; i < 600 && result === 'pending'; i++) {
-      await Bun.sleep(100);
-      const value = await call('Runtime.evaluate', { expression: "document.querySelector('#result')?.textContent ?? 'pending'", returnByValue: true });
-      result = value?.result?.value ?? 'pending';
-    }
-    socket.close();
-    return result;
+    ws.addEventListener('message', event => {
+      const message = JSON.parse(String(event.data));
+      if (message.method === 'Runtime.exceptionThrown' && exceptions.length < 3) {
+        const d = message.params.exceptionDetails;
+        exceptions.push(String(d.exception?.description || d.text).slice(0, 800));
+      }
+    });
+    let id = 0;
+    const call = (method: string, params: object = {}) => new Promise<any>((resolve, reject) => {
+      const mine = ++id;
+      const timer = setTimeout(() => {
+        ws.removeEventListener('message', reply);
+        reject(new Error(`Chrome DevTools did not answer ${method}`));
+      }, 5_000);
+      function reply(event: MessageEvent) {
+        const message = JSON.parse(String(event.data));
+        if (message.id !== mine) return;
+        clearTimeout(timer);
+        ws.removeEventListener('message', reply);
+        if (message.error) reject(new Error(`${method}: ${message.error.message}`));
+        else resolve(message.result);
+      }
+      ws.addEventListener('message', reply);
+      ws.send(JSON.stringify({ id: mine, method, params }));
+    });
+    await call('Runtime.enable');
+    const navigation = await call('Page.navigate', {url: 'data:text/html;charset=utf-8;base64,' + Buffer.from(html).toString('base64')});
+    if (navigation?.errorText) throw new Error(`Chrome fixture navigation failed: ${navigation.errorText}`);
+    await waitForLayoutResult(async () => {
+      const response = await call('Runtime.evaluate', {expression: `(() => {
+        const result = document.querySelector('#result');
+        return result && {status: result.dataset.status, detail: result.textContent};
+      })()`, returnByValue: true});
+      return response?.result?.value;
+    });
+  } catch (error) {
+    const diagnostics = [...exceptions, stderr()].filter(Boolean).join('\n');
+    throw new Error(`${error instanceof Error ? error.message : error}${diagnostics ? '\n' + diagnostics : ''}`);
   } finally {
+    socket?.close();
     await close();
   }
 }
 
 for (const lang of ['ja', 'en']) {
-  const result = await run(page(lang));
-  if (result !== 'PASS') throw new Error(lang + ': ' + result);
-  console.log('Chrome layout (' + lang + '): header, scroll, resize, responsive account, panels and cleanup passed.');
+  try { await run(page(lang)); }
+  catch (error) { throw new Error(`${lang}: ${error instanceof Error ? error.message : error}`); }
+  console.log(`Chrome layout (${lang}): header, scroll, resize, responsive account, panels and cleanup passed.`);
 }

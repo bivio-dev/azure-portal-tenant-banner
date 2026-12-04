@@ -6,6 +6,7 @@ export async function startLayoutChrome(command: string[], timeoutMs = 15_000) {
   for (let attempt = 1; attempt <= 2; attempt++) {
     const profile = mkdtempSync(join(tmpdir(), 'tenant-banner-test-'));
     const log = join(profile, 'chrome-stderr.log');
+    const stderr = () => readFileSync(log, 'utf8').trim().slice(-2000);
     let browser: ReturnType<typeof Bun.spawn> | undefined;
     const close = async () => {
       try {
@@ -44,16 +45,16 @@ export async function startLayoutChrome(command: string[], timeoutMs = 15_000) {
         catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
         if (/^[1-9]\d{0,4}$/.test(port) && Number(port) <= 65535) {
           ready = true;
-          return { port, close };
+          return { port, close, stderr };
         }
         await Promise.race([browser.exited, Bun.sleep(Math.min(100, Math.max(0, deadline - performance.now())))]);
       } while (performance.now() < deadline);
       exited ||= browser.exitCode !== null || browser.signalCode !== null;
-      const stderr = readFileSync(log, 'utf8').trim().slice(-2000);
+      const output = stderr();
       failure = exited
         ? `Chrome exited before DevTools was ready (${browser.exitCode ?? browser.signalCode})`
         : `Chrome DevTools port did not open in ${timeoutMs} ms (attempt ${attempt}/2)`;
-      if (stderr) failure += '\n' + stderr;
+      if (output) failure += '\n' + output;
     } finally {
       if (!ready) await close();
     }
