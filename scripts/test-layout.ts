@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { DevToolsConnectionError, withDevToolsRetry, startLayoutChrome } from './start-layout-chrome';
+import { DevToolsConnectionError, readDevToolsTargets, withDevToolsRetry, startLayoutChrome } from './start-layout-chrome';
 import { waitForLayoutResult } from './wait-for-layout-result';
 
 const sources = await Promise.all(['tenant.js', 'banner.js'].map(name =>
@@ -367,10 +367,7 @@ async function run(html: string) {
   let socket: WebSocket | undefined;
   const exceptions: string[] = [];
   try {
-    const response = await fetch(`http://127.0.0.1:${port}/json/list`, {signal: AbortSignal.timeout(5_000)})
-      .catch(error => { throw new DevToolsConnectionError(`Chrome DevTools target discovery failed: ${error.message}`); });
-    if (!response.ok) throw new Error(`Chrome DevTools target discovery returned HTTP ${response.status}`);
-    const targets = await response.json() as {type:string; webSocketDebuggerUrl:string}[];
+    const targets = await readDevToolsTargets(port);
     const page = targets.find(target => target.type === 'page');
     if (!page) throw new DevToolsConnectionError('Chrome DevTools did not expose a page target');
     const ws = socket = new WebSocket(page.webSocketDebuggerUrl);
