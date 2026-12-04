@@ -1,6 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { startLayoutChrome } from './start-layout-chrome';
 
 const sources = await Promise.all(['tenant.js', 'banner.js'].map(name =>
   Bun.file(join(import.meta.dir, '..', 'extension', name)).text()));
@@ -341,18 +340,8 @@ frame.srcdoc = ${JSON.stringify(fixture(lang, false)).replace(/<\/script/gi, '<\
 // Real-time headless Chrome driven over its DevTools protocol: unlike --dump-dom with a virtual-time
 // budget, frames are rendered, so genuine window resize events reach the page.
 async function run(html: string) {
-  const profile = mkdtempSync(join(tmpdir(), 'tenant-banner-test-'));
-  const browser = Bun.spawn([chrome, '--headless', '--disable-background-networking', '--no-first-run',
-    '--disable-default-apps', '--no-default-browser-check', '--remote-debugging-port=0',
-    '--user-data-dir=' + profile, 'about:blank'], { stdout: 'ignore', stderr: 'ignore' });
+  const { port, close } = await startLayoutChrome([chrome]);
   try {
-    // Chrome writes the chosen port to this file once the DevTools server is listening.
-    let port = '';
-    for (let i = 0; i < 100 && !port; i++) {
-      await Bun.sleep(100);
-      try { port = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0].trim(); } catch {}
-    }
-    if (!port) throw new Error('Chrome DevTools port did not open');
     const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json() as {type:string; webSocketDebuggerUrl:string}[];
     const socket = new WebSocket(targets.find(target => target.type === 'page')!.webSocketDebuggerUrl);
     await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
@@ -375,8 +364,7 @@ async function run(html: string) {
     socket.close();
     return result;
   } finally {
-    browser.kill(); await browser.exited;
-    rmSync(profile, { recursive: true, force: true });
+    await close();
   }
 }
 
