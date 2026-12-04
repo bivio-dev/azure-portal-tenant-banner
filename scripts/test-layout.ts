@@ -395,7 +395,11 @@ async function run(html: string) {
         reject(new DevToolsConnectionError(`Chrome DevTools disconnected before ${method}`));
         return;
       }
-      const timer = setTimeout(() => fail(`Chrome DevTools did not answer ${method}`), 5_000);
+      // A live socket with no reply can mean the page itself is hung; never retry that.
+      const timer = setTimeout(() => {
+        cleanup();
+        reject(new Error(`Chrome DevTools did not answer ${method}`));
+      }, 5_000);
       function cleanup() {
         clearTimeout(timer);
         ws.removeEventListener('message', reply);
