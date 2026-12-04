@@ -228,16 +228,19 @@ test('returning from directory settings guards a different directory already see
 });
 
 test('returning from directory settings rechecks an account update not yet rendered', async () => {
-  const f=createFixture({initialURL:'https://portal.azure.com/#@a.example.com/home'});
-  await flush();
-  f.changeScope('#settings/directory');
-  f.resize(f.b); // Account changed, but the queued refresh has not run.
-  f.changeScope('#@a.example.com/home');
-  await flush();
-  assert.equal(f.element('.badge').textContent, '？ 未確認');
-  assert.ok(f.element('.manage').disabled);
-  f.changeDirectory(f.a);
-  assert.equal(f.element('.readout code').textContent, f.a.domain);
+  for (const temporarilyUnverified of [false, true]) {
+    const f=createFixture({initialURL:'https://portal.azure.com/#@a.example.com/home'});
+    await flush();
+    f.changeScope('#settings/directory');
+    if (temporarilyUnverified) f.changeDirectory({...f.a,domain:null});
+    f.resize(f.b); // Account changed, but the queued refresh has not run.
+    f.changeScope('#@a.example.com/home');
+    await flush();
+    assert.equal(f.element('.badge').textContent, '？ 未確認');
+    assert.ok(f.element('.manage').disabled);
+    f.changeDirectory(f.a);
+    assert.equal(f.element('.readout code').textContent, f.a.domain);
+  }
 });
 
 test('returning to unscoped home keeps the new verified directory from settings', async () => {

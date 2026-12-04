@@ -569,7 +569,8 @@
       let previous = current;
       let changedInSettings = false;
       if (wasSettings && scope !== null && scope === observedScope && directoryEntryDomain) {
-        if (current?.domain === directoryEntryDomain) previous = tenant.read();
+        const live = tenant.read();
+        if (live?.domain && live.domain !== directoryEntryDomain) previous = live;
         changedInSettings = !!previous?.domain && previous.domain !== directoryEntryDomain;
       }
       if (scope !== observedScope || changedInSettings) {
