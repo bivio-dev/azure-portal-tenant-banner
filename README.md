@@ -64,7 +64,7 @@ bun run package       # writes the Chrome Web Store ZIP to artifacts/
 
 Source is strict TypeScript in `src/`. UI text is in `extension/_locales/{en,ja}/messages.json`. There are no runtime dependencies.
 
-### Updating the Chrome Web Store
+### Publishing a release
 
 Merges to the default branch reconcile a single `automation/release` PR for
 unreleased changes to shipped files. Use Conventional Commits (including
@@ -80,14 +80,15 @@ latest preview and do not merge an out-of-date release PR; if a stale merge
 is rejected, revert the untagged version bump through a PR and let the workflow
 prepare a fresh release PR. Do not re-run the rejected merge or move any tag. After
 checking and registering the ZIP from the merged revision, the workflow creates
-the exact SemVer tag and submits that ZIP to Google. A submitted update only
-becomes public after Google approves it.
+the exact SemVer tag, attaches that ZIP to the GitHub Release, and independently
+submits it to Google. The Store update becomes public after Google approves it.
 
 Running **Build Chrome extension package** manually only prepares a preview.
 An authorized maintainer may still push an exact version tag on the default branch
 history when an external tag is needed; the workflow runs the same validation and
 submits its package. Do not move published tags. If only Store submission fails,
-check the Developer Dashboard and re-run the failed job rather than cutting a new tag.
+check the Developer Dashboard. If either publishing job fails, re-run the failed
+job rather than rebuilding the ZIP or cutting a new tag.
 
 For initial setup, enable **Allow GitHub Actions to create and approve pull
 requests** where permitted by repository or organization policy. The workflow creates
