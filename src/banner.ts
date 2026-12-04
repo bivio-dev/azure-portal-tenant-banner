@@ -247,6 +247,7 @@
   let routeHold: VerifiedContext | null = null;
   let storageReady = false, storageFailed = false, queued = false, observedURL = new URL(location.href);
   let observedScope = routeScope(observedURL);
+  let directoryEntry: TenantContext | null = null;
 
   const paletteKey = tenant.key + 'palette:';
   const savedColors = new Set<string>();
@@ -553,16 +554,29 @@
   function routeScope(url: URL) {
     return url.hash.match(/^#@([^/]+)/)?.[1] || url.searchParams.get('tenant');
   }
+  function directorySettings(url: URL) {
+    return routeScope(url) === null && /^#settings\/directory\/?$/i.test(url.hash);
+  }
   function transition() {
     const next = new URL(location.href), scope = routeScope(next);
-    // Opening the native directory settings page does not switch directories. Keep the previous
-    // route scope for the return trip, without releasing a hold from a real switch already in flight.
-    if (!(scope === null && /^#settings\/directory\/?$/i.test(next.hash))) {
-      if (scope !== observedScope) {
-        routeHold = current && current.domain !== null ? current : routeHold;
+    const wasSettings = directorySettings(observedURL);
+    // Opening settings is not a switch. Returning to the same URL scope is likewise
+    // neutral only if the verified account context did not change in settings.
+    if (directorySettings(next)) {
+      if (!wasSettings) directoryEntry = current;
+    } else {
+      let previous = current;
+      let changedInSettings = false;
+      if (wasSettings && scope === observedScope && directoryEntry?.domain) {
+        if (tenant.same(directoryEntry, current)) previous = tenant.read();
+        changedInSettings = !tenant.same(directoryEntry, previous);
+      }
+      if (scope !== observedScope || changedInSettings) {
+        routeHold = previous && previous.domain !== null ? previous : routeHold;
         invalidate();
       }
       observedScope = scope;
+      directoryEntry = null;
     }
     observedURL = next;
     sync();

@@ -206,6 +206,40 @@ test('opening Directory + subscriptions does not clear verified account evidence
   assert.deepEqual(f.writes, []);
 });
 
+test('returning from directory settings guards a different directory already seen there', async () => {
+  const f=createFixture({initialURL:'https://portal.azure.com/#@a.example.com/home',
+    seed:{[K('b.example.com')]:pref('B production','#C62828')}});
+  await flush();
+  f.changeScope('#settings/directory');
+  f.changeDirectory(f.b);
+  await flush();
+  f.press('.manage');
+  assert.equal(f.element('.save').disabled, false);
+  const writesBefore = f.writes.length;
+  f.changeScope('#@a.example.com/home');
+  assert.equal(f.element('.badge').textContent, '？ 未確認');
+  assert.equal(f.element('.bar').style.backgroundColor, '');
+  assert.ok(f.element('.save').disabled);
+  f.press('.save'); f.press('.remove'); await flush();
+  assert.equal(f.writes.length, writesBefore);
+  f.changeDirectory(f.a);
+  assert.equal(f.element('.readout code').textContent, f.a.domain);
+  assert.ok(f.element('.save').disabled);
+});
+
+test('returning from directory settings rechecks an account update not yet rendered', async () => {
+  const f=createFixture({initialURL:'https://portal.azure.com/#@a.example.com/home'});
+  await flush();
+  f.changeScope('#settings/directory');
+  f.resize(f.b); // Account changed, but the queued refresh has not run.
+  f.changeScope('#@a.example.com/home');
+  await flush();
+  assert.equal(f.element('.badge').textContent, '？ 未確認');
+  assert.ok(f.element('.manage').disabled);
+  f.changeDirectory(f.a);
+  assert.equal(f.element('.readout code').textContent, f.a.domain);
+});
+
 test('losing route scope anywhere else does not accept leftover account evidence', async () => {
   const f=createFixture({initialURL:'https://portal.azure.com/#@a.example.com/home'});
   await flush();
