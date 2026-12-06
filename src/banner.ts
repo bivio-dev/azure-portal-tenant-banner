@@ -570,13 +570,13 @@
     let result = await tenant.saveDomainOrder(chrome.storage.local, seen, next, live);
     if (result === 'changed') {
       // Refuse, then show the authoritative list; its change events may not have arrived yet.
-      try { await reload(); if (live()) refreshRows(a); } catch { result = 'error'; }
+      try { if (await reload(live)) refreshRows(a); } catch { result = 'error'; }
     }
     a.busy = false;
     if (result === 'stale') a.stale = true;
     if (result === 'error') a.note = t('changeFailed');
     if (result === 'changed') a.note = t('orderChanged');
-    if (result === 'ok') { order = next; a.done = done; }
+    if (result === 'ok') a.done = done; // onChanged owns the current order, including newer writes from another tab.
     if (admin !== a) return;
     updateAdmin();
     const row = rows.get(domain);
@@ -600,11 +600,20 @@
     }
     if (changed) buildRows();
   }
-  async function reload() {
-    const data = await chrome.storage.local.get(null);
-    for (const domain of [...prefs.keys()]) if (!(tenant.key + domain in data)) put(tenant.key + domain, undefined);
-    if (!(tenant.orderKey in data)) order = undefined;
-    for (const [key, value] of Object.entries(data)) put(key, value);
+  let duringReload: Map<string, unknown> | null = null;
+  async function reload(live: () => boolean) {
+    const changes = duringReload = new Map();
+    try {
+      const data = await chrome.storage.local.get(null);
+      if (duringReload !== changes || !live()) return false;
+      for (const [key, value] of changes) data[key] = value;
+      for (const domain of [...prefs.keys()]) if (!(tenant.key + domain in data)) put(tenant.key + domain, undefined);
+      if (!(tenant.orderKey in data)) order = undefined;
+      for (const [key, value] of Object.entries(data)) put(key, value);
+      return true;
+    } finally {
+      if (duringReload === changes) duringReload = null;
+    }
   }
 
   // Pointer drag. Cancelling (pointercancel, releasing outside the list or where it started) saves nothing.
@@ -665,6 +674,7 @@
 
   function render() {
     if (!current) {
+      endDrag();
       if (host.isConnected) host.remove();
       if (document.adoptedStyleSheets.includes(layout))
         document.adoptedStyleSheets = document.adoptedStyleSheets.filter(sheet => sheet !== layout);
@@ -961,6 +971,7 @@
     if (area !== 'local') return;
     for (const [key,{newValue}] of Object.entries(changes)) {
       if (!storageReady) duringLoad.set(key,newValue);
+      duringReload?.set(key,newValue);
       put(key,newValue);
     }
     schedule();

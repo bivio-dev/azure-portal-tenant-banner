@@ -865,6 +865,25 @@ test('a move from an outdated order is refused, refreshed from storage, and neve
   assert.deepEqual(f.writes,[]);
 });
 
+test('a late stale order snapshot does not overwrite a newer storage notification', async () => {
+  let f, reads = 0;
+  const seed={...three};
+  f=createFixture({lang:'en', seed, getPrefs:async () => {
+    const data={...(f?.store ?? seed)};
+    if (++reads === 3) {
+      f.external(tenant.orderKey,[B3,C3,A3]);
+      await flush(); // deliver the newer notification before the older read returns
+    }
+    return data;
+  }});
+  await flush();
+  f.press('.admin'); f.press('.reorder');
+  f.store[tenant.orderKey]=[C3,A3,B3];
+  f.rows()[B3].up.click(); await flush(); await flush();
+  assert.deepEqual(order(f),[B3,C3,A3]);
+  assert.equal(f.element('.reorder-note').textContent, locales.en.orderChanged.message);
+});
+
 test('a move refuses and refreshes rows when another tab registered or deleted a tenant', async () => {
   const D='d.example.com';
   const f=createFixture({lang:'en', seed:{...three}});
@@ -966,6 +985,19 @@ test('dragging near the list edge scrolls it, and a drop after the list re-sorte
   pointer(r[A3], 'pointerup', 115); await flush();
   assert.deepEqual(plain(f.store[tenant.orderKey]),[C3,B3,A3], 'nothing is written from the old view');
   assert.equal(f.element('.reorder-note').textContent, locales.en.orderChanged.message);
+});
+
+test('removing the banner ends an active drag before its next animation frame', async () => {
+  const f=createFixture({seed:{...three}});
+  await flush();
+  f.press('.admin'); f.press('.reorder');
+  const r=f.rows();
+  pointer(r[A3], 'pointerdown', 20);
+  assert.equal(f.frames.size,1);
+  f.changeDirectory(null);
+  assert.equal(f.frames.size,0);
+  pointer(r[A3], 'pointerup', 115); await flush();
+  assert.equal(f.store[tenant.orderKey],undefined);
 });
 
 test('registrations after a saved order are appended in the order they were made', async () => {
