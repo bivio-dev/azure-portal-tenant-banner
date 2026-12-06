@@ -182,12 +182,19 @@ frame.onload = async () => {
     otherRow.querySelector('.row-down').click();
     await until(() => order() === 'example.test,other.test' && root.activeElement === otherRow.querySelector('.row-up'),
       'moving the row back to the bottom keeps focus on the row');
+    // Focus follows arrows while moving around the list. Start the pointer scenario at a known
+    // scroll position so synthetic coordinates describe rows that an actual user can see.
+    adminPanel.scrollTop = 0;
+    list.scrollTop = 0;
+    await tick();
     // Pointer drag on the same 330px rows: insertion line, cancel without saving, then drops in both directions.
     const pointer = (row, type, y) => { const grip = row.querySelector('.row-grip'), box = rect(grip);
       grip.dispatchEvent(new PointerEvent(type, {bubbles:true, composed:true, button:0, pointerId:1, isPrimary:true,
         clientX:box.x + box.width / 2, clientY:y ?? box.y + box.height / 2})); };
     pointer(otherRow, 'pointerdown'); pointer(otherRow, 'pointermove', rect(firstRow).top + 3);
-    check(otherRow.classList.contains('dragging') && firstRow.classList.contains('drop-before'), 'dragging shows the insertion line');
+    check(otherRow.classList.contains('dragging') && firstRow.classList.contains('drop-before'),
+      'dragging shows the insertion line (scroll=' + list.scrollTop + ', target=' + rect(firstRow).top +
+      ', list=' + rect(list).top + '–' + rect(list).bottom + ', grip=' + rect(otherRow.querySelector('.row-grip')).left + ')');
     pointer(otherRow, 'pointercancel'); await tick();
     check(!firstRow.classList.contains('drop-before') && order() === 'example.test,other.test', 'a cancelled drag saves nothing');
     pointer(otherRow, 'pointerdown'); pointer(otherRow, 'pointermove', rect(firstRow).top + 3); pointer(otherRow, 'pointerup', rect(firstRow).top + 3);
