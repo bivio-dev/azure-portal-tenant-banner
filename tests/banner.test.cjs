@@ -590,6 +590,16 @@ test('a registration that cannot be saved says why, and an invalidated extension
   assert.deepEqual(f.navigated,[], 'the page is never reloaded automatically');
 });
 
+test('partial Chrome translations cannot mix English labels into a Japanese document', async () => {
+  const f=createFixture({messages:{getUILanguage:()=> 'ja-JP', getMessage:()=> 'English label'}});
+  await flush();
+  const html=f.shadow.innerHTML;
+  assert.match(html, /role="region" lang="ja"/);
+  assert.ok(html.includes(`<h2>${locales.ja.managerTitle.message}</h2>`));
+  assert.equal(f.element('.manage-label').textContent,locales.ja.register.message);
+  assert.doesNotMatch(html,/English label/);
+});
+
 test('Japanese reload instructions keep their language if Chrome localization stops after mounting', async () => {
   const f=createFixture({lang:'ja-JP'});
   await flush();

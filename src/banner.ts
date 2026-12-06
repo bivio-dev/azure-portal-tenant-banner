@@ -156,18 +156,15 @@ declare const AzureTenantBannerFallback: Record<'en' | 'ja', Record<string, {mes
     }
   `);
   shadow.adoptedStyleSheets = [sheet];
-  // Cache the document language when mounting so dynamic messages cannot change language under its lang attribute.
-  const nativeMessage = (name: string, args: string[]) => {
-    try {
-      const text: unknown = chrome.i18n.getMessage(name, args);
-      return typeof text === 'string' ? text : '';
-    } catch { return ''; }
-  };
-  const language = nativeMessage('lang', []) === 'ja' ? 'ja' : 'en';
+  // Select a single shipped catalog at mount. A partial or invalidated Chrome API cannot mix
+  // languages within this document, and the same strings are used for visible text and aria labels.
+  const language = (() => {
+    try { return /^ja(?:[-_]|$)/i.test(chrome.i18n.getUILanguage()) ? 'ja' : 'en'; }
+    catch { return 'en'; }
+  })();
+  const labels = AzureTenantBannerFallback[language];
   const t = (name: string, ...subs: (string | number)[]) => {
-    const args = subs.map(String), text = nativeMessage(name, args);
-    if (text) return text;
-    const entry = AzureTenantBannerFallback[language][name];
+    const args = subs.map(String), entry = labels[name];
     return entry ? entry.message.replace(/\$(\w+)\$/g, (m, key) => entry.placeholders?.[key.toLowerCase()]?.content ?? m)
       .replace(/\$(\d)/g, (_, i) => args[i - 1] ?? '') : '';
   };
