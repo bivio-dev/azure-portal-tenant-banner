@@ -121,8 +121,18 @@
 
     .tenant-list { list-style:none; margin:0; padding:4px; display:grid; align-content:start; gap:2px; overflow:auto;
       border:1px solid var(--stroke); border-radius:6px; }
-    .tenant-row { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:4px; }
+    .tenant-row { position:relative; display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:4px; }
     .tenant-row:hover { background:var(--subtle); }
+    /* Pointer-only drag handle; the arrows stay the keyboard and assistive-technology path. */
+    .row-grip { flex:none; display:grid; place-items:center; width:20px; height:30px; color:var(--muted);
+      cursor:grab; touch-action:none; user-select:none; }
+    .row-grip .icon { fill:currentColor; stroke:none; }
+    .row-grip.off { cursor:default; opacity:.45; }
+    .tenant-row.dragging { opacity:.55; } .tenant-row.dragging .row-grip { cursor:grabbing; }
+    /* The insertion line sits in the 2px gap between rows. */
+    .tenant-row:is(.drop-before,.drop-after)::after { content:""; position:absolute; inset-inline:4px; height:2px;
+      border-radius:1px; background:var(--accent); pointer-events:none; }
+    .tenant-row.drop-before::after { top:-2px; } .tenant-row.drop-after::after { bottom:-2px; }
     .row-main { flex:1; min-width:0; display:flex; align-items:center; gap:10px; cursor:pointer; }
     .row-main input { flex:none; width:16px; height:16px; margin:0; accent-color:var(--brand); }
     .chip { flex:none; width:24px; height:24px; border-radius:4px; border:1px solid rgb(0 0 0 / .25); background:var(--neutral); }
@@ -151,6 +161,7 @@
       .row-main { gap:6px; }
       .chip { width:20px; height:20px; }
       .row-edit,.row-switch,.row-new-tab,.row-up,.row-down { width:28px; height:28px; min-height:28px; }
+      .row-grip { width:16px; }
     }
   `);
   shadow.adoptedStyleSheets = [sheet];
@@ -238,7 +249,7 @@
   type Edit = {context:VerifiedContext; base:string; style:string; stale:boolean; busy:boolean; note:string};
   type Admin = {context:VerifiedContext; base:Map<string,string>; selected:Set<string>; target:string | null;
     style:string; picked:boolean; stale:boolean; busy:boolean; reorder:boolean; note:string; done:string};
-  type Row = {li:HTMLElement; check:HTMLInputElement; chip:HTMLElement; directory:HTMLElement; name:HTMLElement; note:HTMLElement;
+  type Row = {li:HTMLElement; grip:HTMLElement; check:HTMLInputElement; chip:HTMLElement; directory:HTMLElement; name:HTMLElement; note:HTMLElement;
     edit:HTMLButtonElement; switchTo:HTMLButtonElement; newTab:HTMLButtonElement; up:HTMLButtonElement; down:HTMLButtonElement};
   const prefs = new Map<string,TenantPreference>();
   const rows = new Map<string,Row>();
@@ -373,7 +384,7 @@
   }
   function closeAdmin(restoreFocus = true) {
     if (!admin) return;
-    admin = null; rows.clear(); list.replaceChildren();
+    endDrag(); admin = null; rows.clear(); list.replaceChildren();
     adminPanel.hidden = true; adminButton.setAttribute('aria-expanded', 'false');
     if (restoreFocus) refocus(adminButton);
   }
@@ -391,10 +402,11 @@
   const make = (tag: string, className: string) => { const el = document.createElement(tag); el.className = className; return el; };
   function buildRows() {
     if (!admin) return;
-    rows.clear();
+    endDrag(); rows.clear();
     // updateAdmin puts the rows in display order.
     const items = [...admin.base.keys()].map(domain => {
-      const li = make('li', 'tenant-row'), main = make('label', 'row-main');
+      const li = make('li', 'tenant-row'), main = make('label', 'row-main'), grip = make('span', 'row-grip');
+      li.dataset.domain = domain;
       const check = make('input', 'row-check') as HTMLInputElement, chip = make('span', 'chip'), text = make('span', 'row-text');
       const code = make('code', 'row-domain'), name = make('span', 'row-name'), note = make('span', 'row-note');
       const directory = make('span', 'row-directory');
@@ -425,8 +437,21 @@
       newTabButton.addEventListener('click', () => openDirectory(domain, true));
       up.addEventListener('click', () => void move(domain, -1));
       down.addEventListener('click', () => void move(domain, 1));
-      text.append(code, directory, name, note); main.append(check, chip, text); li.append(main, editButton, switchButton, newTabButton, up, down);
-      rows.set(domain, {li, check, chip, directory, name, note, edit:editButton, switchTo:switchButton, newTab:newTabButton, up, down});
+      // Hidden from assistive technology: the arrows offer the same moves to keyboard and screen readers.
+      grip.setAttribute('aria-hidden', 'true'); grip.title = t('dragRow', domain);
+      grip.innerHTML = icon('<circle cx="6" cy="4" r="1.1"/><circle cx="10" cy="4" r="1.1"/><circle cx="6" cy="8" r="1.1"/><circle cx="10" cy="8" r="1.1"/><circle cx="6" cy="12" r="1.1"/><circle cx="10" cy="12" r="1.1"/>');
+      grip.addEventListener('pointerdown', event => startDrag(domain, grip, event as PointerEvent));
+      const handleDrag = (type: string, handle: (event: PointerEvent) => void) =>
+        grip.addEventListener(type, event => {
+          const pointer = event as PointerEvent;
+          if (drag?.domain === domain && drag.pointerId === pointer.pointerId) handle(pointer);
+        });
+      handleDrag('pointermove', event => dragTo(event.clientX, event.clientY));
+      handleDrag('pointerup', drop);
+      handleDrag('pointercancel', endDrag);
+      handleDrag('lostpointercapture', endDrag);
+      text.append(code, directory, name, note); main.append(check, chip, text); li.append(grip, main, editButton, switchButton, newTabButton, up, down);
+      rows.set(domain, {li, grip, check, chip, directory, name, note, edit:editButton, switchTo:switchButton, newTab:newTabButton, up, down});
       return li;
     });
     list.replaceChildren(...items);
@@ -454,6 +479,7 @@
     const valid = validStyle(a.style);
     const query = fold(search.value.trim());
     const focused = shadow.activeElement as HTMLButtonElement | null;
+    if (drag && (lock || !a.reorder || !storageReady)) endDrag();
     // Another tab's order is applied in place, so pending edits, selections and inputs stay as they are.
     const sequence = tenant.orderedDomains(rows.keys(), order);
     if (sequence.some((domain, i) => list.children[i] !== rows.get(domain)!.li))
@@ -489,9 +515,10 @@
       row.check.disabled = row.edit.disabled = lock || !!a.target || moved || a.reorder;
       row.newTab.disabled = row.edit.disabled;
       row.switchTo.disabled = row.edit.disabled || domain === current?.domain || (a.picked && a.selected.size > 0);
-      // Reordering swaps the row actions for two arrows so narrow rows do not get more crowded.
+      // Reordering swaps the row actions for the drag handle and two arrows so narrow rows do not get more crowded.
       row.check.hidden = row.edit.hidden = row.switchTo.hidden = row.newTab.hidden = a.reorder;
-      row.up.hidden = row.down.hidden = !a.reorder;
+      row.grip.hidden = row.up.hidden = row.down.hidden = !a.reorder;
+      row.grip.classList.toggle('off', lock || !storageReady);
       const at = sequence.indexOf(domain);
       row.up.disabled = lock || !storageReady || at === 0;
       row.down.disabled = lock || !storageReady || at === sequence.length - 1;
@@ -524,28 +551,116 @@
     const target = [el, row.up, row.down].find(b => !b.disabled && !b.hidden) ?? adminPanel;
     if (shadow.activeElement !== target) target.focus();
   }
-  // Only the order key is written (via tenant.saveDomainMove), so tenant settings cannot be overwritten.
-  async function move(domain: string, offset: -1 | 1) {
-    const a = admin, row = rows.get(domain);
-    if (!a || !row || a.busy || !a.reorder || !storageReady) return;
-    const button = offset < 0 ? row.up : row.down;
+  // The order the user is looking at, which is what a click or drop refers to.
+  const shown = () => [...list.children].map(li => (li as HTMLElement).dataset.domain!);
+  const sameOrder = (x: readonly string[], y: readonly string[]) => x.join('\n') === y.join('\n');
+  // Single order write path for arrows and drops. `seen` is taken before anything can re-render the list.
+  async function saveOrder(domain: string, seen: string[], next: string[], done: string, part: 'up' | 'down' | null) {
+    const a = admin;
+    if (!a || a.busy || !a.reorder || !storageReady || !rows.has(domain)) return;
     transition();
     if (a.stale || !tenant.same(a.context, read())) { a.stale = true; updateAdmin(); return; }
-    if (button.disabled) return;
+    // The list was re-sorted under the pointer (e.g. another tab's order arrived); the user must look again.
+    if (!sameOrder(shown(), seen)) { a.note = t('orderChanged'); a.done = ''; updateAdmin(); return; }
     // Saving disables the arrows; parking focus on the panel shows afterwards whether the user moved it elsewhere.
-    const fromRow = row.li.contains(shadow.activeElement);
+    const fromRow = !!part && rows.get(domain)!.li.contains(shadow.activeElement);
     if (fromRow) adminPanel.focus();
     a.busy = true; a.note = a.done = ''; updateAdmin();
-    const result = await tenant.saveDomainMove(chrome.storage.local, domain, offset,
-      () => admin === a && a.reorder && !a.stale && tenant.same(a.context, read()));
+    const live = () => admin === a && a.reorder && !a.stale && tenant.same(a.context, read());
+    let result = await tenant.saveDomainOrder(chrome.storage.local, seen, next, live);
+    if (result === 'changed') {
+      // Refuse, then show the authoritative list; its change events may not have arrived yet.
+      try { await reload(); if (live()) refreshRows(a); } catch { result = 'error'; }
+    }
     a.busy = false;
     if (result === 'stale') a.stale = true;
     if (result === 'error') a.note = t('changeFailed');
-    // No numeric position: the cached order may be older than what saveDomainMove re-read and saved.
-    if (result === 'ok') a.done = t(offset < 0 ? 'movedUp' : 'movedDown', domain);
+    if (result === 'changed') a.note = t('orderChanged');
+    if (result === 'ok') { order = next; a.done = done; }
     if (admin !== a) return;
     updateAdmin();
-    if (fromRow && shadow.activeElement === adminPanel) keepFocus(button);
+    const row = rows.get(domain);
+    if (fromRow && row && shadow.activeElement === adminPanel) keepFocus(part === 'up' ? row.up : row.down);
+  }
+  function move(domain: string, offset: -1 | 1) {
+    const row = rows.get(domain), seen = shown(), at = seen.indexOf(domain);
+    if (!row || (offset < 0 ? row.up : row.down).disabled || at < 0 || !seen[at + offset]) return;
+    const next = [...seen];
+    [next[at], next[at + offset]] = [next[at + offset], next[at]];
+    return saveOrder(domain, seen, next, t(offset < 0 ? 'movedUp' : 'movedDown', domain), offset < 0 ? 'up' : 'down');
+  }
+  // Rows another tab added or removed join or leave the manager; their base is what is now on screen.
+  function refreshRows(a: Admin) {
+    let changed = false;
+    for (const domain of [...a.base.keys()]) {
+      if (!prefs.has(domain)) { a.base.delete(domain); a.selected.delete(domain); changed = true; }
+    }
+    for (const [domain, pref] of prefs) {
+      if (!a.base.has(domain)) { a.base.set(domain, tenant.sig(pref)); changed = true; }
+    }
+    if (changed) buildRows();
+  }
+  async function reload() {
+    const data = await chrome.storage.local.get(null);
+    for (const domain of [...prefs.keys()]) if (!(tenant.key + domain in data)) put(tenant.key + domain, undefined);
+    if (!(tenant.orderKey in data)) order = undefined;
+    for (const [key, value] of Object.entries(data)) put(key, value);
+  }
+
+  // Pointer drag. Cancelling (pointercancel, releasing outside the list or where it started) saves nothing.
+  let drag: {domain:string; pointerId:number; seen:string[]; x:number; y:number; slot:number | null; frame:number} | null = null;
+  function startDrag(domain: string, grip: HTMLElement, event: PointerEvent) {
+    const a = admin;
+    if (event.button !== 0 || drag || !a || !a.reorder || a.busy || a.stale || !storageReady) return;
+    event.preventDefault(); // no text selection or native drag while moving
+    // A pointer that is already released cannot be captured; the drag then just ends on its own events.
+    try { grip.setPointerCapture(event.pointerId); } catch {}
+    drag = {domain, pointerId:event.pointerId, seen:shown(), x:event.clientX, y:event.clientY, slot:null, frame:requestAnimationFrame(autoScroll)};
+    rows.get(domain)!.li.classList.toggle('dragging', true);
+  }
+  function clearLine() {
+    for (const {li} of rows.values()) { li.classList.toggle('drop-before', false); li.classList.toggle('drop-after', false); }
+  }
+  function dragTo(x: number, y: number) {
+    const d = drag!;
+    d.x = x; d.y = y; d.slot = null; clearLine();
+    const box = list.getBoundingClientRect(), items = d.seen.map(domain => rows.get(domain)?.li);
+    if (d.x < box.left || d.x > box.right || d.y < box.top || d.y > box.bottom || items.some(li => !li)) return;
+    // Insert before the first row whose middle is below the pointer.
+    let slot = items.findIndex(li => { const r = li!.getBoundingClientRect(); return d.y < r.top + r.height / 2; });
+    if (slot < 0) slot = items.length;
+    const from = d.seen.indexOf(d.domain);
+    if (slot === from || slot === from + 1) return;
+    d.slot = slot;
+    if (slot < items.length) items[slot]!.classList.toggle('drop-before', true);
+    else items[slot - 1]!.classList.toggle('drop-after', true);
+  }
+  // Holding the pointer near an edge keeps scrolling a long list.
+  function autoScroll() {
+    if (!drag) return;
+    const box = list.getBoundingClientRect();
+    const step = drag.y < box.top + 24 ? -8 : drag.y > box.bottom - 24 ? 8 : 0;
+    if (step && drag.x >= box.left && drag.x <= box.right) {
+      list.scrollTop += step;
+      dragTo(drag.x, drag.y);
+    }
+    drag.frame = requestAnimationFrame(autoScroll);
+  }
+  function drop(event: PointerEvent) {
+    dragTo(event.clientX, event.clientY);
+    const d = drag!, slot = d.slot;
+    endDrag();
+    if (slot === null) return;
+    const next = d.seen.filter(domain => domain !== d.domain);
+    const at = slot > d.seen.indexOf(d.domain) ? slot - 1 : slot;
+    next.splice(at, 0, d.domain);
+    void saveOrder(d.domain, d.seen, next, t('movedTo', d.domain, at + 1, next.length), null);
+  }
+  function endDrag() {
+    if (!drag) return;
+    cancelAnimationFrame(drag.frame);
+    rows.get(drag.domain)?.li.classList.toggle('dragging', false); clearLine();
+    drag = null;
   }
 
   function render() {
@@ -722,11 +837,16 @@
   async function commit(base: ReadonlyMap<string,string>, next: ReadonlyMap<string,TenantPreference | null>, live: () => boolean) {
     const key = (domain: string) => tenant.key + domain;
     try {
-      const stored = await chrome.storage.local.get([...next.keys()].map(key));
+      const stored = await chrome.storage.local.get([...[...next.keys()].map(key), tenant.orderKey]);
       if (!live()) return 'stale';
       if ([...next.keys()].some(domain => tenant.sig(stored[key(domain)]) !== (base.get(domain) ?? '-'))) return 'conflict';
       const removed = [...next].filter(([, value]) => !value).map(([domain]) => key(domain));
       const written: Record<string,unknown> = Object.fromEntries([...next].filter(([, value]) => value).map(([domain, value]) => [key(domain), value]));
+      // Once the user has saved an order, new registrations join its end in the order they were made instead of
+      // being sorted in; without a saved order the alphabetical default stays.
+      const added = [...next].filter(([domain, value]) => value && !tenant.valid(stored[key(domain)])).map(([domain]) => domain);
+      const saved = stored[tenant.orderKey];
+      if (added.length && Array.isArray(saved)) written[tenant.orderKey] = [...saved.filter(entry => !added.includes(entry)), ...added];
       for (const [domain, value] of next) {
         const color = value?.style.toUpperCase(), before = stored[key(domain)];
         if (color && customColor(color) && !savedColors.has(color) &&

@@ -20,7 +20,7 @@
 ## Features
 
 - **Tell tenants apart.** See your current directory name and domain above the Azure Portal header. Give each tenant an alias and a preset color, a custom color, or yellow-and-black stripes.
-- **Find and open a tenant.** Search your saved tenants by name, domain, or alias in **Manage**, then switch in the same tab or open the tenant in a new one. Select **Reorder** to change the list order with the arrow buttons; the order is saved in this browser and shared across its tabs.
+- **Find and open a tenant.** Search your saved tenants by name, domain, or alias in **Manage**, then switch in the same tab or open the tenant in a new one. Select **Reorder** to change the list order by dragging a row's handle or with the arrow buttons; the order is saved in this browser and shared across its tabs.
 - **Reuse your colors.** Saving a custom color adds it to your palette. Apply a color or pattern to multiple tenants at once, or remove a custom color from the palette without changing tenants that already use it.
 
 <details>

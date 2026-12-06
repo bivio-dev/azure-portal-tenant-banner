@@ -143,19 +143,8 @@ test('registered tenant order preserves the default and merges a saved sequence'
   assert.deepEqual(registered, ['b.example.com','a.example.com','c.example.com'], 'registrations are not modified');
 });
 
-test('moving a tenant swaps with its neighbor without dropping other domains', () => {
-  const registered = ['a.example.com', 'b.example.com', 'c.example.com'];
-  const stored = ['c.example.com', 'a.example.com'];
-  assert.deepEqual(tenant.moveDomain(registered, stored, 'b.example.com', -1), ['c.example.com','b.example.com','a.example.com']);
-  assert.deepEqual(tenant.moveDomain(registered, stored, 'a.example.com', 1), ['c.example.com','b.example.com','a.example.com']);
-  assert.equal(tenant.moveDomain(registered, stored, 'c.example.com', -1), null);
-  assert.equal(tenant.moveDomain(registered, stored, 'b.example.com', 1), null);
-  assert.equal(tenant.moveDomain(registered, stored, 'gone.example.com', 1), null);
-  assert.deepEqual(stored, ['c.example.com','a.example.com']);
-});
-
-test('saving a move uses current registrations and latest stored order without rewriting preferences', async () => {
-  const {key, orderKey, saveDomainMove, orderedDomains} = tenant;
+test('saving an order checks it against stored registrations and writes only the order key', async () => {
+  const {key, orderKey, saveDomainOrder, orderedDomains} = tenant;
   const a = 'a.example.com', b = 'b.example.com', c = 'c.example.com';
   const prefs = {
     [key+a]:{name:'A',style:'#123456'}, [key+b]:{name:'B',style:'stripe'}, [key+c]:{name:'C',style:'#789ABC'},
@@ -166,23 +155,41 @@ test('saving a move uses current registrations and latest stored order without r
   const storage = {get:async () => ({...data}),set:async (value) => {
     writes.push(value); Object.assign(data,value);
   }};
-  assert.equal(await saveDomainMove(storage, b, -1, () => true), 'ok');
+  assert.equal(await saveDomainOrder(storage, [c,a,b], [c,b,a], () => true), 'ok');
   assert.deepEqual(writes,[{[orderKey]:[c,b,a]}]);
   assert.deepEqual(orderedDomains([a,b,c], data[orderKey]), [c,b,a], 'new view uses the saved order');
   for (const [field, value] of Object.entries(prefs)) assert.deepEqual(data[field],value);
-  delete data[key+b];
-  assert.equal(await saveDomainMove(storage,b,1,() => true), 'unchanged', 'latest registration may already be gone');
-  assert.equal(writes.length,1);
+});
+
+test('an order computed from an outdated list is refused instead of moving the wrong rows', async () => {
+  const {key, orderKey, saveDomainOrder} = tenant;
+  const a = 'a.example.com', b = 'b.example.com', c = 'c.example.com', d = 'd.example.com';
+  const data = {[key+a]:{name:'A',style:'stripe'}, [key+b]:{name:'B',style:'stripe'}, [key+c]:{name:'C',style:'stripe'}};
+  let writes = 0;
+  const storage = {get:async () => ({...data}), set:async () => { writes++; }};
+  data[orderKey] = [c,a,b]; // another tab reordered
+  assert.equal(await saveDomainOrder(storage, [a,b,c], [b,a,c], () => true), 'changed', 'order drift');
+  delete data[orderKey]; data[key+d] = {name:'D',style:'stripe'}; // another tab registered
+  assert.equal(await saveDomainOrder(storage, [a,b,c], [b,a,c], () => true), 'changed', 'added membership');
+  delete data[key+d]; delete data[key+c]; // another tab deleted
+  assert.equal(await saveDomainOrder(storage, [a,b,c], [b,a,c], () => true), 'changed', 'removed membership');
+  data[key+c] = {name:'C',style:'stripe'};
+  for (const next of [[b,a], [b,a,a], [b,a,d]]) {
+    assert.equal(await saveDomainOrder(storage, [a,b,c], next, () => true), 'changed', 'not a permutation: ' + next);
+  }
+  assert.equal(writes, 0);
+  assert.equal(await saveDomainOrder(storage, [a,b,c], [b,a,c], () => true), 'ok');
 });
 
 test('a stale move or failed read cannot write, and a failed save is reported', async () => {
-  const {key, saveDomainMove} = tenant;
+  const {key, saveDomainOrder} = tenant;
+  const a = 'a.example.com', b = 'b.example.com';
   let active = true, writes = 0;
-  const data = {[key+'a.example.com']:{name:'A',style:'stripe'},[key+'b.example.com']:{name:'B',style:'stripe'}};
+  const data = {[key+a]:{name:'A',style:'stripe'},[key+b]:{name:'B',style:'stripe'}};
   const storage = {get:async () => { active = false; return data; },set:async () => { writes++; }};
-  assert.equal(await saveDomainMove(storage,'a.example.com',1,() => active), 'stale');
-  assert.equal(await saveDomainMove({...storage,get:async () => { throw Error('read'); }},'a.example.com',1,() => true),'error');
+  assert.equal(await saveDomainOrder(storage,[a,b],[b,a],() => active), 'stale');
+  assert.equal(await saveDomainOrder({...storage,get:async () => { throw Error('read'); }},[a,b],[b,a],() => true),'error');
   assert.equal(writes,0);
-  assert.equal(await saveDomainMove({get:async () => data,set:async () => { throw Error('write'); }},
-    'a.example.com',1,() => true),'error');
+  assert.equal(await saveDomainOrder({get:async () => data,set:async () => { throw Error('write'); }},
+    [a,b],[b,a],() => true),'error');
 });

@@ -165,20 +165,37 @@ frame.onload = async () => {
       tenantRows[1].querySelector('.row-new-tab').getBoundingClientRect().left >= tenantRows[1].querySelector('.row-switch').getBoundingClientRect().right,
       'manager search filters the list while keeping the two row actions visible');
     searchTenants.value = ''; searchTenants.dispatchEvent(new Event('input'));
-    // Narrow reorder mode: rows swap their actions for two arrows, and keyboard focus follows the moved row.
-    const reorder = root.querySelector('.reorder'), otherRow = tenantRows[1];
+    // Narrow reorder mode: rows swap their actions for a drag handle and two arrows, and keyboard focus follows the moved row.
+    const reorder = root.querySelector('.reorder'), otherRow = tenantRows[1], firstRow = tenantRows[0];
     const visibleButtons = row => [...row.querySelectorAll('button')].filter(el => el.getClientRects().length > 0).map(el => el.className).join();
     const order = () => [...root.querySelectorAll('.row-domain')].map(el => el.textContent).join();
+    check(!firstRow.querySelector('.row-grip').getClientRects().length, 'the drag handle exists only in reorder mode');
     reorder.click();
     check(reorder.getAttribute('aria-pressed') === 'true' && rect(reorder).right <= rect(adminPanel).right &&
-      [...tenantRows].every(row => visibleButtons(row) === 'row-up,row-down' && row.scrollWidth <= row.clientWidth),
-      'narrow reorder rows show only the two arrows without overflow');
+      [...tenantRows].every(row => visibleButtons(row) === 'row-up,row-down' && row.scrollWidth <= row.clientWidth &&
+        rect(row.querySelector('.row-grip')).width > 0 && rect(row.querySelector('.row-grip')).right <= rect(row.querySelector('.row-main')).left &&
+        rect(row.querySelector('.row-down')).right <= rect(row).right),
+      'narrow reorder rows show the grip, the label and the two arrows without overflow');
     otherRow.querySelector('.row-up').focus(); otherRow.querySelector('.row-up').click();
     await until(() => order() === 'other.test,example.test' && root.activeElement === otherRow.querySelector('.row-down'),
       'moving a row to the top keeps keyboard focus on its enabled arrow');
     otherRow.querySelector('.row-down').click();
     await until(() => order() === 'example.test,other.test' && root.activeElement === otherRow.querySelector('.row-up'),
       'moving the row back to the bottom keeps focus on the row');
+    // Pointer drag on the same 330px rows: insertion line, cancel without saving, then drops in both directions.
+    const pointer = (row, type, y) => { const grip = row.querySelector('.row-grip'), box = rect(grip);
+      grip.dispatchEvent(new PointerEvent(type, {bubbles:true, composed:true, button:0, pointerId:1, isPrimary:true,
+        clientX:box.x + box.width / 2, clientY:y ?? box.y + box.height / 2})); };
+    pointer(otherRow, 'pointerdown'); pointer(otherRow, 'pointermove', rect(firstRow).top + 3);
+    check(otherRow.classList.contains('dragging') && firstRow.classList.contains('drop-before'), 'dragging shows the insertion line');
+    pointer(otherRow, 'pointercancel'); await tick();
+    check(!firstRow.classList.contains('drop-before') && order() === 'example.test,other.test', 'a cancelled drag saves nothing');
+    pointer(otherRow, 'pointerdown'); pointer(otherRow, 'pointermove', rect(firstRow).top + 3); pointer(otherRow, 'pointerup', rect(firstRow).top + 3);
+    await until(() => order() === 'other.test,example.test', 'dropping above the first row moves it to the top');
+    pointer(otherRow, 'pointerdown'); pointer(otherRow, 'pointermove', rect(firstRow).bottom - 3);
+    check(firstRow.classList.contains('drop-after'), 'the line can mark the end of the list');
+    pointer(otherRow, 'pointerup', rect(firstRow).bottom - 3);
+    await until(() => order() === 'example.test,other.test', 'dropping below the last row moves it to the end');
     check(win.fixtureWrites.length === 0, 'reordering must not write tenant settings');
     reorder.click();
     check(visibleButtons(otherRow) === 'row-edit,row-switch,row-new-tab', 'leaving reorder mode restores the row actions');

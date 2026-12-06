@@ -126,7 +126,32 @@
     "message": "並べ替え"
   },
   "reorderHint": {
-    "message": "矢印ボタンで順番を変更します。順番はこのブラウザに保存されます。"
+    "message": "ハンドルのドラッグか矢印ボタンで順番を変更します。一覧の外で離すと取り消します。順番はこのブラウザに保存されます。"
+  },
+  "orderChanged": {
+    "message": "別の画面で一覧が変更されたため、移動しませんでした。更新後の順番を確認してやり直してください。"
+  },
+  "dragRow": {
+    "message": "ドラッグして $DOMAIN$ を並べ替え",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "movedTo": {
+    "message": "$DOMAIN$ を $TOTAL$ 件中 $POSITION$ 番目に移動しました。",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      },
+      "position": {
+        "content": "$2"
+      },
+      "total": {
+        "content": "$3"
+      }
+    }
   },
   "reorderFiltered": {
     "message": "並べ替えるには検索を解除してください。"

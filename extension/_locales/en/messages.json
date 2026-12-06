@@ -126,7 +126,32 @@
     "message": "Reorder"
   },
   "reorderHint": {
-    "message": "Use the arrow buttons to change the order. It is saved in this browser."
+    "message": "Drag a handle or use the arrow buttons to change the order. Release outside the list to cancel. The order is saved in this browser."
+  },
+  "orderChanged": {
+    "message": "The list changed elsewhere, so nothing was moved. Check the updated order and try again."
+  },
+  "dragRow": {
+    "message": "Drag to reorder $DOMAIN$",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "movedTo": {
+    "message": "Moved $DOMAIN$ to position $POSITION$ of $TOTAL$.",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      },
+      "position": {
+        "content": "$2"
+      },
+      "total": {
+        "content": "$3"
+      }
+    }
   },
   "reorderFiltered": {
     "message": "Clear the search to reorder."
