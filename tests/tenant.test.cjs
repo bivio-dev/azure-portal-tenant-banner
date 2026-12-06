@@ -132,3 +132,57 @@ test('MV3 requests storage only and can run only on HTTPS Azure Portal', () => {
   const s=fs.readFileSync(new URL('../extension/banner.js', 'file://' + __filename),'utf8');
   assert.doesNotMatch(s,/\bfetch\s*\(|XMLHttpRequest|document\.cookie|chrome\.storage\.sync/);
 });
+
+test('registered tenant order preserves the default and merges a saved sequence', () => {
+  const registered = ['b.example.com', 'a.example.com', 'c.example.com'];
+  for (const unset of [undefined, null, {}, 'b.example.com']) {
+    assert.deepEqual(tenant.orderedDomains(registered, unset), ['a.example.com','b.example.com','c.example.com']);
+  }
+  assert.deepEqual(tenant.orderedDomains(registered, ['b.example.com',42,'gone.example.com','b.example.com','a.example.com']),
+    ['b.example.com','a.example.com','c.example.com']);
+  assert.deepEqual(registered, ['b.example.com','a.example.com','c.example.com'], 'registrations are not modified');
+});
+
+test('moving a tenant swaps with its neighbor without dropping other domains', () => {
+  const registered = ['a.example.com', 'b.example.com', 'c.example.com'];
+  const stored = ['c.example.com', 'a.example.com'];
+  assert.deepEqual(tenant.moveDomain(registered, stored, 'b.example.com', -1), ['c.example.com','b.example.com','a.example.com']);
+  assert.deepEqual(tenant.moveDomain(registered, stored, 'a.example.com', 1), ['c.example.com','b.example.com','a.example.com']);
+  assert.equal(tenant.moveDomain(registered, stored, 'c.example.com', -1), null);
+  assert.equal(tenant.moveDomain(registered, stored, 'b.example.com', 1), null);
+  assert.equal(tenant.moveDomain(registered, stored, 'gone.example.com', 1), null);
+  assert.deepEqual(stored, ['c.example.com','a.example.com']);
+});
+
+test('saving a move uses current registrations and latest stored order without rewriting preferences', async () => {
+  const {key, orderKey, saveDomainMove, orderedDomains} = tenant;
+  const a = 'a.example.com', b = 'b.example.com', c = 'c.example.com';
+  const prefs = {
+    [key+a]:{name:'A',style:'#123456'}, [key+b]:{name:'B',style:'stripe'}, [key+c]:{name:'C',style:'#789ABC'},
+    [key+'invalid']:{name:'ignored',style:'stripe'}, [key+'not-a-pref.example.com']:true,
+  };
+  const data = {...prefs, [orderKey]:[c, 'removed.example.com', a, b]};
+  const writes = [];
+  const storage = {get:async () => ({...data}),set:async (value) => {
+    writes.push(value); Object.assign(data,value);
+  }};
+  assert.equal(await saveDomainMove(storage, b, -1, () => true), 'ok');
+  assert.deepEqual(writes,[{[orderKey]:[c,b,a]}]);
+  assert.deepEqual(orderedDomains([a,b,c], data[orderKey]), [c,b,a], 'new view uses the saved order');
+  for (const [field, value] of Object.entries(prefs)) assert.deepEqual(data[field],value);
+  delete data[key+b];
+  assert.equal(await saveDomainMove(storage,b,1,() => true), 'unchanged', 'latest registration may already be gone');
+  assert.equal(writes.length,1);
+});
+
+test('a stale move or failed read cannot write, and a failed save is reported', async () => {
+  const {key, saveDomainMove} = tenant;
+  let active = true, writes = 0;
+  const data = {[key+'a.example.com']:{name:'A',style:'stripe'},[key+'b.example.com']:{name:'B',style:'stripe'}};
+  const storage = {get:async () => { active = false; return data; },set:async () => { writes++; }};
+  assert.equal(await saveDomainMove(storage,'a.example.com',1,() => active), 'stale');
+  assert.equal(await saveDomainMove({...storage,get:async () => { throw Error('read'); }},'a.example.com',1,() => true),'error');
+  assert.equal(writes,0);
+  assert.equal(await saveDomainMove({get:async () => data,set:async () => { throw Error('write'); }},
+    'a.example.com',1,() => true),'error');
+});

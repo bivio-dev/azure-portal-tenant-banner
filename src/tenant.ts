@@ -10,6 +10,7 @@ type TenantContext = VerifiedContext | UnknownContext;
 const AzureTenantBanner = (() => {
   'use strict';
   const key = 'azureTenantBanner:';
+  const orderKey = 'azureTenantBannerOrder';
   const hex = /^#[0-9a-f]{6}$/i;
   // [i18n message name, style]
   const presets: readonly (readonly [string, PresetStyle])[] = [
@@ -69,6 +70,48 @@ const AzureTenantBanner = (() => {
   function sig(value: unknown): string {
     return valid(value) ? JSON.stringify([value.name, value.style]) : '';
   }
+  // Display order is independent of preferences. Untouched profiles retain the
+  // alphabetical default; stale and duplicate entries cannot create extra rows.
+  function orderedDomains(registered: Iterable<string>, stored: unknown): string[] {
+    const remaining = new Set(registered);
+    const ordered: string[] = [];
+    if (Array.isArray(stored)) for (const entry of stored) {
+      if (typeof entry === 'string' && remaining.delete(entry)) ordered.push(entry);
+    }
+    return ordered.concat([...remaining].sort());
+  }
+  function moveDomain(registered: Iterable<string>, stored: unknown, entry: string, offset: -1 | 1): string[] | null {
+    const ordered = orderedDomains(registered, stored);
+    const from = ordered.indexOf(entry), to = from + offset;
+    if (from < 0 || to < 0 || to >= ordered.length) return null;
+    [ordered[from], ordered[to]] = [ordered[to], ordered[from]];
+    return ordered;
+  }
+  async function saveDomainMove(
+    storage: Pick<chrome.storage.StorageArea, 'get' | 'set'>,
+    entry: string,
+    offset: -1 | 1,
+    live: () => boolean,
+  ): Promise<'ok' | 'stale' | 'unchanged' | 'error'> {
+    try {
+      const stored = await storage.get(null);
+      if (!live()) return 'stale';
+      const registered: string[] = [];
+      for (const [field, value] of Object.entries(stored)) {
+        if (!field.startsWith(key) || !valid(value)) continue;
+        const name = field.slice(key.length);
+        if (domain(name) === name) registered.push(name);
+      }
+      const next = moveDomain(registered, stored[orderKey], entry, offset);
+      if (!next) return 'unchanged';
+      // Read the latest order for each move. Storage has no atomic compare-and-set
+      // across tabs, but an order write can never overwrite tenant settings.
+      await storage.set({[orderKey]: next});
+      return 'ok';
+    } catch {
+      return 'error';
+    }
+  }
   function same(a: TenantContext | null, b: TenantContext | null): boolean {
     return !!a?.domain && a.domain === b?.domain && a.account === b.account;
   }
@@ -78,5 +121,5 @@ const AzureTenantBanner = (() => {
       .reduce((total,v,i)=>total+v*[.2126,.7152,.0722][i],0);
     return l > .179 ? '#000' : '#fff';
   }
-  return {key, hex, presets, domain, accountSelector, read, valid, sig, same, foreground};
+  return {key, orderKey, hex, presets, domain, accountSelector, read, valid, sig, orderedDomains, moveDomain, saveDomainMove, same, foreground};
 })();
