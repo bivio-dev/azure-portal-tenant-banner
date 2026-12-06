@@ -210,6 +210,9 @@ frame.onload = async () => {
     pointer(otherRow, 'pointerup', end);
     await until(() => order() === 'example.test,other.test', 'dropping below the last row moves it to the end');
     // Use trusted Chrome mouse input as well as synthetic cancel/edge checks above.
+    // Keep the narrow width; give both rows room to be visible at once after the localized status wraps.
+    await size(330, 620);
+    adminPanel.scrollTop = 0;
     list.scrollTop = 0;
     await tick();
     const grip = otherRow.querySelector('.row-grip');
@@ -218,12 +221,15 @@ frame.onload = async () => {
       if (event.isTrusted && grip.hasPointerCapture(event.pointerId)) captured = true;
     });
     const outer = rect(frame), from = rect(grip), destination = rect(firstRow);
+    const startX = from.left + from.width / 2, startY = from.top + from.height / 2;
+    check(grip.contains(root.elementFromPoint(startX, startY)), 'the real pointer can hit the drag handle');
     window.trustedDrag = {
       x: outer.left + from.left + from.width / 2,
       from: outer.top + from.top + from.height / 2,
       to: outer.top + Math.max(rect(list).top + 2, destination.top + 3)
     };
-    await until(() => order() === 'other.test,example.test', 'native Chrome drag saves the intended order');
+    await until(() => order() === 'other.test,example.test',
+      'native Chrome drag saves the intended order (start=' + startX + ',' + startY + ', end=' + window.trustedDrag.to + ')');
     check(captured, 'native Chrome pointer capture continues outside the grip');
     otherRow.querySelector('.row-down').click();
     await until(() => order() === 'example.test,other.test', 'restore the original order after native input');
@@ -488,6 +494,7 @@ async function run(html: string) {
       catch { fail(`Chrome DevTools could not send ${method}`); }
     });
     await call('Runtime.enable');
+    await call('Emulation.setDeviceMetricsOverride', {width:1100, height:850, deviceScaleFactor:1, mobile:false});
     const navigation = await call('Page.navigate', {url: 'data:text/html;charset=utf-8;base64,' + Buffer.from(html).toString('base64')});
     if (navigation?.errorText) throw new Error(`Chrome fixture navigation failed: ${navigation.errorText}`);
     let trustedDragRun = false;
