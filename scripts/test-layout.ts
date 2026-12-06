@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { DevToolsConnectionError, readDevToolsTargets, withDevToolsRetry, startLayoutChrome } from './start-layout-chrome';
 import { waitForLayoutResult } from './wait-for-layout-result';
 
-const sources = await Promise.all(['tenant.js', 'banner.js'].map(name =>
+const sources = await Promise.all(['tenant.js', 'fallback-messages.js', 'banner.js'].map(name =>
   Bun.file(join(import.meta.dir, '..', 'extension', name)).text()));
 const chrome = process.env.CHROME ?? (process.platform === 'darwin'
   ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'google-chrome');

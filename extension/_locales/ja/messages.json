@@ -223,6 +223,9 @@
   "changeFailed": {
     "message": "設定を変更できませんでした。"
   },
+  "contextInvalidated": {
+    "message": "拡張機能が更新または再読み込みされたため、設定を変更できませんでした。このページを再読み込みしてから、もう一度お試しください。"
+  },
   "targetDomain": {
     "message": "対象ドメイン: $DOMAIN$",
     "placeholders": {

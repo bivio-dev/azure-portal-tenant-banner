@@ -1,3 +1,6 @@
+// Copy of _locales/en (default_locale) inlined at build time by scripts/fallback-messages.ts.
+declare const AzureTenantBannerFallback: Record<string, {message:string; placeholders?: Record<string, {content:string}>}>;
+
 (() => {
   'use strict';
   if (location.origin !== 'https://portal.azure.com') return;
@@ -155,7 +158,19 @@
   shadow.adoptedStyleSheets = [sheet];
   // UI text follows Chrome's UI language via chrome.i18n; anything other than Japanese falls back to
   // default_locale (English). User labels and Portal names are inserted as plain text, never translated.
-  const t = (name: string, ...subs: (string | number)[]) => chrome.i18n.getMessage(name, subs.map(String));
+  // No message is empty, so an empty or failed chrome.i18n result falls back to the bundled default_locale text.
+  const t = (name: string, ...subs: (string | number)[]) => {
+    const args = subs.map(String);
+    try {
+      const text: unknown = chrome.i18n.getMessage(name, args);
+      if (typeof text === 'string' && text) return text;
+    } catch {}
+    const entry = AzureTenantBannerFallback[name];
+    return entry ? entry.message.replace(/\$(\w+)\$/g, (m, key) => entry.placeholders?.[key.toLowerCase()]?.content ?? m)
+      .replace(/\$(\d)/g, (_, i) => args[i - 1] ?? '') : '';
+  };
+  // An extension update or reload orphans this script: chrome.runtime.id disappears and only a page reload recovers.
+  const failed = (message: string) => t(chrome.runtime?.id ? message : 'contextInvalidated');
   const h = (name: string) => t(name).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
   // Decorative outline icons are hand-drawn inline SVG (aria-hidden) so the page needs no external assets.
   const icon = (body: string, cls = '') =>
@@ -301,7 +316,7 @@
           try {
             await chrome.storage.local.remove(paletteKey + value);
           } catch {
-            note.textContent = t('removeSavedColorFailed'); note.hidden = false;
+            note.textContent = failed('removeSavedColorFailed'); note.hidden = false;
             remove.disabled = false;
           }
         });
@@ -541,7 +556,8 @@
         observedDirectoryNames.set(next.domain, name);
         if (directoryNames.get(next.domain) !== name) {
           directoryNames.set(next.domain, name);
-          void chrome.storage.local.set({[directoryNameKey + next.domain]:name}).catch(() => {});
+          // An orphaned script's API call throws synchronously; that must not abort rendering or a pending save.
+          try { void chrome.storage.local.set({[directoryNameKey + next.domain]:name}).catch(() => {}); } catch {}
         }
       }
     }
@@ -688,7 +704,7 @@
     }
     const input = {name:inputName.value.trim(), style:session.style};
     const value = deleteEntry ? null : tenant.valid(input) ? input : undefined;
-    if (value === undefined) return;
+    if (value === undefined) { session.note = t('changeFailed'); updatePanel(); return; }
     const domain = session.context.domain;
     session.busy = true; session.note = ''; updatePanel();
     const result = await commit(new Map([[domain, session.base]]), new Map([[domain, value]]),
@@ -696,7 +712,7 @@
     session.busy = false;
     if (result === 'ok') { if (edit === session) close(); sync(); return; }
     session.stale = true;
-    session.note = result === 'conflict' ? CONFLICT : result === 'error' ? t('changeFailed') : '';
+    session.note = result === 'conflict' ? CONFLICT : result === 'error' ? failed('changeFailed') : '';
     if (edit === session) updatePanel();
   }
   save.addEventListener('click', () => void change(false));
@@ -716,7 +732,7 @@
       // Bulk changes only the color/pattern; each tenant keeps its own saved name.
       const input = {name:a.target ? adminName.value.trim() : saved.name, style:a.style};
       const value = deleteEntry ? null : tenant.valid(input) ? input : undefined;
-      if (value === undefined) return;
+      if (value === undefined) { a.note = t('changeFailed'); updateAdmin(); return; }
       next.set(domain, value);
     }
     a.busy = true; a.note = a.done = ''; updateAdmin();
@@ -740,7 +756,7 @@
       sync(); return;
     }
     a.stale = true;
-    a.note = result === 'conflict' ? CONFLICT : result === 'error' ? t('changeFailed') : '';
+    a.note = result === 'conflict' ? CONFLICT : result === 'error' ? failed('changeFailed') : '';
     if (admin === a) updateAdmin();
   }
   adminSave.addEventListener('click', () => void apply(false));

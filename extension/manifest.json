@@ -20,6 +20,7 @@
       ],
       "js": [
         "tenant.js",
+        "fallback-messages.js",
         "banner.js"
       ],
       "run_at": "document_idle"
