@@ -80,6 +80,15 @@ const AzureTenantBanner = (() => {
     }
     return ordered.concat([...remaining].sort());
   }
+  function registeredDomains(stored: Record<string, unknown>): string[] {
+    const domains: string[] = [];
+    for (const [field, value] of Object.entries(stored)) {
+      if (!field.startsWith(key) || !valid(value)) continue;
+      const name = field.slice(key.length);
+      if (domain(name) === name) domains.push(name);
+    }
+    return domains;
+  }
   // Arrow and drag moves share this write. `seen` is the order the user acted on and `next` its rearrangement.
   // Storage must still produce exactly `seen` from its own registrations; otherwise another tab registered,
   // deleted or reordered meanwhile and the move would land in the wrong place, so nothing is written.
@@ -94,13 +103,7 @@ const AzureTenantBanner = (() => {
     try {
       const stored = await storage.get(null);
       if (!live()) return 'stale';
-      const registered: string[] = [];
-      for (const [field, value] of Object.entries(stored)) {
-        if (!field.startsWith(key) || !valid(value)) continue;
-        const name = field.slice(key.length);
-        if (domain(name) === name) registered.push(name);
-      }
-      if (!same(orderedDomains(registered, stored[orderKey]), seen) || !same([...next].sort(), [...seen].sort())) return 'changed';
+      if (!same(orderedDomains(registeredDomains(stored), stored[orderKey]), seen) || !same([...next].sort(), [...seen].sort())) return 'changed';
       // Only the order key is written, so tenant settings can never be overwritten by a move.
       await storage.set({[orderKey]: [...next]});
       return 'ok';
@@ -117,5 +120,5 @@ const AzureTenantBanner = (() => {
       .reduce((total,v,i)=>total+v*[.2126,.7152,.0722][i],0);
     return l > .179 ? '#000' : '#fff';
   }
-  return {key, orderKey, hex, presets, domain, accountSelector, read, valid, sig, orderedDomains, saveDomainOrder, same, foreground};
+  return {key, orderKey, hex, presets, domain, accountSelector, read, valid, sig, orderedDomains, registeredDomains, saveDomainOrder, same, foreground};
 })();

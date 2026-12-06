@@ -831,22 +831,25 @@
     if (!event.composedPath().includes(host)) { close(false); closeAdmin(false); closeMore(); }
   }, true);
 
-  // Single write path. Re-reads the exact keys, re-checks the tenant after the await, and refuses if any key no
-  // longer matches what the user saw, so neither a tenant switch nor another tab's edit can be overwritten.
+  // Single write path. Re-reads the keys needed for edits or the full membership for a registration,
+  // then re-checks the active tenant and refuses if any edit target no longer matches what the user saw.
   // shortcut: chrome.storage has no compare-and-set; a write landing between get and set/remove can still be lost.
   async function commit(base: ReadonlyMap<string,string>, next: ReadonlyMap<string,TenantPreference | null>, live: () => boolean) {
     const key = (domain: string) => tenant.key + domain;
     try {
-      const stored = await chrome.storage.local.get([...[...next.keys()].map(key), tenant.orderKey]);
+      const candidates = [...next].filter(([domain, value]) => value && base.get(domain) === tenant.sig(undefined)).map(([domain]) => domain);
+      const stored = await chrome.storage.local.get(candidates.length ? null : [...next.keys()].map(key));
       if (!live()) return 'stale';
       if ([...next.keys()].some(domain => tenant.sig(stored[key(domain)]) !== (base.get(domain) ?? '-'))) return 'conflict';
       const removed = [...next].filter(([, value]) => !value).map(([domain]) => key(domain));
       const written: Record<string,unknown> = Object.fromEntries([...next].filter(([, value]) => value).map(([domain, value]) => [key(domain), value]));
       // Once the user has saved an order, new registrations join its end in the order they were made instead of
       // being sorted in; without a saved order the alphabetical default stays.
-      const added = [...next].filter(([domain, value]) => value && !tenant.valid(stored[key(domain)])).map(([domain]) => domain);
       const saved = stored[tenant.orderKey];
-      if (added.length && Array.isArray(saved)) written[tenant.orderKey] = [...saved.filter(entry => !added.includes(entry)), ...added];
+      if (candidates.length && Array.isArray(saved)) {
+        const registered = tenant.registeredDomains(stored).filter(domain => next.get(domain) !== null);
+        written[tenant.orderKey] = [...tenant.orderedDomains(registered, saved), ...candidates];
+      }
       for (const [domain, value] of next) {
         const color = value?.style.toUpperCase(), before = stored[key(domain)];
         if (color && customColor(color) && !savedColors.has(color) &&

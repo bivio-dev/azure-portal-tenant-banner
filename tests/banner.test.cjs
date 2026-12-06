@@ -988,6 +988,16 @@ test('registrations after a saved order are appended in the order they were made
   assert.deepEqual(order(f),[C3,Z,B3,A3,D]);
 });
 
+test('registering appends after existing tenants even if their saved order is incomplete', async () => {
+  const D='d.example.com';
+  const f=createFixture({seed:{...three, [tenant.orderKey]:[C3,A3,'gone.example.com',C3]}});
+  await flush();
+  f.changeDirectory({...f.a, domain:D}); f.press('.manage'); f.press('.save'); await flush();
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[C3,A3,B3,D]);
+  f.press('.admin');
+  assert.deepEqual(order(f),[C3,A3,B3,D]);
+});
+
 test('reordering is unavailable with a reason while the search filter is not empty', async () => {
   const f=createFixture({lang:'en', seed:{...three}});
   await flush();

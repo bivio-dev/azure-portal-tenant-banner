@@ -199,9 +199,15 @@ frame.onload = async () => {
     check(!firstRow.classList.contains('drop-before') && order() === 'example.test,other.test', 'a cancelled drag saves nothing');
     pointer(otherRow, 'pointerdown'); pointer(otherRow, 'pointermove', rect(firstRow).top + 3); pointer(otherRow, 'pointerup', rect(firstRow).top + 3);
     await until(() => order() === 'other.test,example.test', 'dropping above the first row moves it to the top');
-    pointer(otherRow, 'pointerdown'); pointer(otherRow, 'pointermove', rect(firstRow).bottom - 3);
+    // The localized move announcement can wrap and shorten the visible list.
+    // Scroll the destination into view as a real pointer user would before dropping.
+    firstRow.scrollIntoView({block:'nearest'}); await tick();
+    const end = Math.min(rect(firstRow).bottom, rect(list).bottom) - 3;
+    check(end > rect(firstRow).top + rect(firstRow).height / 2,
+      'the lower half of the last row is visible after scrolling');
+    pointer(otherRow, 'pointerdown'); pointer(otherRow, 'pointermove', end);
     check(firstRow.classList.contains('drop-after'), 'the line can mark the end of the list');
-    pointer(otherRow, 'pointerup', rect(firstRow).bottom - 3);
+    pointer(otherRow, 'pointerup', end);
     await until(() => order() === 'example.test,other.test', 'dropping below the last row moves it to the end');
     check(win.fixtureWrites.length === 0, 'reordering must not write tenant settings');
     reorder.click();
