@@ -165,6 +165,77 @@ frame.onload = async () => {
       tenantRows[1].querySelector('.row-new-tab').getBoundingClientRect().left >= tenantRows[1].querySelector('.row-switch').getBoundingClientRect().right,
       'manager search filters the list while keeping the two row actions visible');
     searchTenants.value = ''; searchTenants.dispatchEvent(new Event('input'));
+    // Narrow reorder mode: rows swap their actions for a drag handle and two arrows, and keyboard focus follows the moved row.
+    const reorder = root.querySelector('.reorder'), otherRow = tenantRows[1], firstRow = tenantRows[0];
+    const visibleButtons = row => [...row.querySelectorAll('button')].filter(el => el.getClientRects().length > 0).map(el => el.className).join();
+    const order = () => [...root.querySelectorAll('.row-domain')].map(el => el.textContent).join();
+    check(!firstRow.querySelector('.row-grip').getClientRects().length, 'the drag handle exists only in reorder mode');
+    reorder.click();
+    check(reorder.getAttribute('aria-pressed') === 'true' && rect(reorder).right <= rect(adminPanel).right &&
+      [...tenantRows].every(row => visibleButtons(row) === 'row-up,row-down' && row.scrollWidth <= row.clientWidth &&
+        rect(row.querySelector('.row-grip')).width > 0 && rect(row.querySelector('.row-grip')).right <= rect(row.querySelector('.row-main')).left &&
+        rect(row.querySelector('.row-down')).right <= rect(row).right),
+      'narrow reorder rows show the grip, the label and the two arrows without overflow');
+    otherRow.querySelector('.row-up').focus(); otherRow.querySelector('.row-up').click();
+    await until(() => order() === 'other.test,example.test' && root.activeElement === otherRow.querySelector('.row-down'),
+      'moving a row to the top keeps keyboard focus on its enabled arrow');
+    otherRow.querySelector('.row-down').click();
+    await until(() => order() === 'example.test,other.test' && root.activeElement === otherRow.querySelector('.row-up'),
+      'moving the row back to the bottom keeps focus on the row');
+    // Focus follows arrows while moving around the list. Start the pointer scenario at a known
+    // scroll position so synthetic coordinates describe rows that an actual user can see.
+    adminPanel.scrollTop = 0;
+    list.scrollTop = 0;
+    await tick();
+    // Pointer drag on the same 330px rows: insertion line, cancel without saving, then drops in both directions.
+    const pointer = (row, type, y) => { const grip = row.querySelector('.row-grip'), box = rect(grip);
+      grip.dispatchEvent(new PointerEvent(type, {bubbles:true, composed:true, button:0, pointerId:1, isPrimary:true,
+        clientX:box.x + box.width / 2, clientY:y ?? box.y + box.height / 2})); };
+    pointer(otherRow, 'pointerdown'); pointer(otherRow, 'pointermove', rect(firstRow).top + 3);
+    check(otherRow.classList.contains('dragging') && firstRow.classList.contains('drop-before'),
+      'dragging shows the insertion line (scroll=' + list.scrollTop + ', target=' + rect(firstRow).top +
+      ', list=' + rect(list).top + '–' + rect(list).bottom + ', grip=' + rect(otherRow.querySelector('.row-grip')).left + ')');
+    pointer(otherRow, 'pointercancel'); await tick();
+    check(!firstRow.classList.contains('drop-before') && order() === 'example.test,other.test', 'a cancelled drag saves nothing');
+    pointer(otherRow, 'pointerdown'); pointer(otherRow, 'pointermove', rect(firstRow).top + 3); pointer(otherRow, 'pointerup', rect(firstRow).top + 3);
+    await until(() => order() === 'other.test,example.test', 'dropping above the first row moves it to the top');
+    // The localized move announcement can wrap and shorten the visible list.
+    // Scroll the destination into view as a real pointer user would before dropping.
+    firstRow.scrollIntoView({block:'nearest'}); await tick();
+    const end = Math.min(rect(firstRow).bottom, rect(list).bottom) - 3;
+    check(end > rect(firstRow).top + rect(firstRow).height / 2,
+      'the lower half of the last row is visible after scrolling');
+    pointer(otherRow, 'pointerdown'); pointer(otherRow, 'pointermove', end);
+    check(firstRow.classList.contains('drop-after'), 'the line can mark the end of the list');
+    pointer(otherRow, 'pointerup', end);
+    await until(() => order() === 'example.test,other.test', 'dropping below the last row moves it to the end');
+    // Use trusted Chrome mouse input as well as synthetic cancel/edge checks above.
+    // Keep the narrow width; give both rows room to be visible at once after the localized status wraps.
+    await size(330, 620);
+    adminPanel.scrollTop = 0;
+    list.scrollTop = 0;
+    await tick();
+    const grip = otherRow.querySelector('.row-grip');
+    let captured = false;
+    grip.addEventListener('pointermove', event => {
+      if (event.isTrusted && grip.hasPointerCapture(event.pointerId)) captured = true;
+    });
+    const outer = rect(frame), from = rect(grip), destination = rect(firstRow);
+    const startX = from.left + from.width / 2, startY = from.top + from.height / 2;
+    check(grip.contains(root.elementFromPoint(startX, startY)), 'the real pointer can hit the drag handle');
+    window.trustedDrag = {
+      x: outer.left + from.left + from.width / 2,
+      from: outer.top + from.top + from.height / 2,
+      to: outer.top + Math.max(rect(list).top + 2, destination.top + 3)
+    };
+    await until(() => order() === 'other.test,example.test',
+      'native Chrome drag saves the intended order (start=' + startX + ',' + startY + ', end=' + window.trustedDrag.to + ')');
+    check(captured, 'native Chrome pointer capture continues outside the grip');
+    otherRow.querySelector('.row-down').click();
+    await until(() => order() === 'example.test,other.test', 'restore the original order after native input');
+    check(win.fixtureWrites.length === 0, 'reordering must not write tenant settings');
+    reorder.click();
+    check(visibleButtons(otherRow) === 'row-edit,row-switch,row-new-tab', 'leaving reorder mode restores the row actions');
     root.querySelectorAll('.row-check')[1].click();
     root.querySelector('.admin-presets .swatch[data-style="#1565C0"]').click();
     root.querySelector('.admin-save').click(); await tick();
@@ -423,14 +494,25 @@ async function run(html: string) {
       catch { fail(`Chrome DevTools could not send ${method}`); }
     });
     await call('Runtime.enable');
+    await call('Emulation.setDeviceMetricsOverride', {width:1100, height:850, deviceScaleFactor:1, mobile:false});
     const navigation = await call('Page.navigate', {url: 'data:text/html;charset=utf-8;base64,' + Buffer.from(html).toString('base64')});
     if (navigation?.errorText) throw new Error(`Chrome fixture navigation failed: ${navigation.errorText}`);
+    let trustedDragRun = false;
     await waitForLayoutResult(async () => {
       const response = await call('Runtime.evaluate', {expression: `(() => {
         const result = document.querySelector('#result');
-        return result && {status: result.dataset.status, detail: result.textContent};
+        return result && {status: result.dataset.status, detail: result.textContent, trustedDrag: window.trustedDrag};
       })()`, returnByValue: true});
-      return response?.result?.value;
+      const state = response?.result?.value;
+      if (!trustedDragRun && state?.trustedDrag) {
+        trustedDragRun = true;
+        const {x, from, to} = state.trustedDrag;
+        await call('Input.dispatchMouseEvent', {type:'mouseMoved', x, y:from, buttons:0});
+        await call('Input.dispatchMouseEvent', {type:'mousePressed', x, y:from, button:'left', buttons:1, clickCount:1});
+        await call('Input.dispatchMouseEvent', {type:'mouseMoved', x, y:to, button:'left', buttons:1});
+        await call('Input.dispatchMouseEvent', {type:'mouseReleased', x, y:to, button:'left', buttons:0, clickCount:1});
+      }
+      return state;
     });
   } catch (error) {
     const diagnostics = [...exceptions, stderr()].filter(Boolean).join('\n');

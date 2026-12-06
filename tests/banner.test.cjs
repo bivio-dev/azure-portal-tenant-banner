@@ -23,26 +23,36 @@ class El {
   constructor(tag) {
     const classes = new Set();
     Object.assign(this, {tagName:tag, children:[], listeners:{}, attrs:{}, style:{}, dataset:{}, hidden:false, disabled:false,
-      checked:false, value:'', textContent:'', title:'', className:'', isConnected:false, parentElement:null,
+      checked:false, value:'', textContent:'', title:'', className:'', isConnected:false, parentElement:null, scrollTop:0,
       classList:{add:(...c)=>c.forEach(x=>classes.add(x)), toggle:(c,on=!classes.has(c))=>on?classes.add(c):classes.delete(c), contains:c=>classes.has(c)}});
   }
   append(...els) { for (const el of els) { el.parentElement=this; this.children.push(el); } }
   replaceChildren(...els) { this.children=[]; this.append(...els); }
   addEventListener(type,fn) { (this.listeners[type] ||= []).push(fn); }
-  fire(type) { for (const fn of this.listeners[type] || []) fn({target:this}); }
+  fire(type, init = {}) { for (const fn of this.listeners[type] || []) fn({target:this, preventDefault() {}, ...init}); }
   setAttribute(k,v) { this.attrs[k]=String(v); }
   getAttribute(k) { return this.attrs[k] ?? null; }
   toggleAttribute(k,on) { if (on) this.attrs[k]=''; else delete this.attrs[k]; }
-  focus() {} remove() { this.isConnected=false; this.parentElement=null; }
+  focus() { El.active = this; } remove() { this.isConnected=false; this.parentElement=null; }
   contains(el) { return el === this || this.children.some(child => child.contains(el)); }
   getClientRects() { return [1]; }
   click() { if (!this.disabled) this.fire('click'); }
-  getBoundingClientRect() { return {height:40}; }
+  // Rows are 40px tall, stacked in DOM order inside a 300px-wide list that shows `viewHeight` pixels.
+  getBoundingClientRect() {
+    if (this.tagName === 'li' && this.parentElement) {
+      const top = this.parentElement.children.indexOf(this) * 40 - this.parentElement.scrollTop;
+      return {top, bottom:top + 40, height:40, left:0, right:300};
+    }
+    if (this.tagName === '.tenant-list') return {top:0, bottom:this.viewHeight ?? 120, height:this.viewHeight ?? 120, left:0, right:300};
+    return {height:40};
+  }
+  setPointerCapture(id) { this.captured = id; }
 }
 
 function createFixture({seed = {}, getPrefs, onGet, lang = 'ja', initialURL = 'https://portal.azure.com/'} = {}) {
   const made = new Map(), created = [];
-  const shadow = {querySelector:element, addEventListener(){}};
+  El.active = null;
+  const shadow = {querySelector:element, addEventListener(){}, get activeElement() { return El.active; }};
   function element(key) {
     if (!made.has(key)) made.set(key, Object.assign(new El(key), {attachShadow:()=>shadow}));
     return made.get(key);
@@ -51,11 +61,14 @@ function createFixture({seed = {}, getPrefs, onGet, lang = 'ja', initialURL = 'h
   const originalSheet={};
   const a={header:{},account:{},domain:'a.example.com',name:'A'}, b={...a,domain:'b.example.com',name:'B'};
   let live=a, observe, observed;
-  const store={...seed}, writes=[], log=[], windows={}, documentEvents={}, changed=[], navigated=[], opened=[];
+  const store={...seed}, writes=[], log=[], windows={}, documentEvents={}, changed=[], navigated=[], opened=[], frames=new Map();
+  let frameId=0;
   const notify = changes => queueMicrotask(() => changed.forEach(fn => fn(changes,'local')));
   const pick = keys => keys == null ? {...store} : Object.fromEntries([keys].flat().filter(k => k in store).map(k => [k,store[k]]));
   const sandbox={
-    URL, queueMicrotask, console, location:{origin:'https://portal.azure.com',href:initialURL,assign:url=>navigated.push(url)},
+    URL, queueMicrotask, console,
+    requestAnimationFrame:fn=>{ frames.set(++frameId,fn); return frameId; }, cancelAnimationFrame:id=>frames.delete(id),
+    location:{origin:'https://portal.azure.com',href:initialURL,assign:url=>navigated.push(url)},
     AzureTenantBanner:{...tenant,read:()=>live},
     CSSStyleSheet: class {replaceSync(css){this.css=css;}},
     MutationObserver:class {
@@ -78,11 +91,13 @@ function createFixture({seed = {}, getPrefs, onGet, lang = 'ja', initialURL = 'h
   const swatch = (title, group) => created.filter(el => el.className === 'swatch' && el.title === title)[group === 'admin' ? 1 : 0];
   function rows() {
     return Object.fromEntries(element('.tenant-list').children.map(li => {
-      const [main, edit, switchTo, newTab] = li.children, [check, chip, text] = main.children, [domain, directory, name, note] = text.children;
-      return [domain.textContent, {li, check, chip, directory, name, note, edit, switchTo, newTab, select(on = true) { check.checked = on; check.fire('change'); }}];
+      const [grip, main, edit, switchTo, newTab, up, down] = li.children, [check, chip, text] = main.children, [domain, directory, name, note] = text.children;
+      return [domain.textContent, {li, grip, check, chip, directory, name, note, edit, switchTo, newTab, up, down, select(on = true) { check.checked = on; check.fire('change'); }}];
     }));
   }
-  return {a,b,root,shadow,windows,document:sandbox.document,originalSheet,store,writes,log,element,swatch,rows,navigated,opened,
+  // Runs the animation frames that are pending now (frames scheduled while running wait for the next call).
+  function frame() { const pending=[...frames]; frames.clear(); for (const [, fn] of pending) fn(); }
+  return {a,b,root,shadow,windows,document:sandbox.document,originalSheet,store,writes,log,element,swatch,rows,navigated,opened,frame,frames,
     press:key=>element(key).fire('click'),
     external(key,value) { if (value === undefined) delete store[key]; else store[key]=value; notify({[key]:{newValue:value}}); },
     changeDirectory(next) {live=next; windows.hashchange();},
@@ -764,5 +779,316 @@ test('open in a new tab preserves the current Portal tab and rejects stale or hi
   search.value=''; search.fire('input');
   f.changeDirectory({...f.a, name:'', domain:null}); rows[B].newTab.fire('click');
   assert.equal(f.opened.length,1);
+  assert.deepEqual(f.writes,[]);
+});
+
+const A3='a.example.com', B3='b.example.com', C3='c.example.com';
+const three={[K(A3)]:pref('A','#C62828'), [K(B3)]:pref('B','#2E7D32'), [K(C3)]:pref('C','#1565C0')};
+const order = f => Object.keys(f.rows());
+const onlyTenantKeys = store => plain(Object.fromEntries(Object.entries(store).filter(([key]) => key.startsWith(tenant.key))));
+
+test('reorder mode saves only the order key, and the saved order is read on load', async () => {
+  const f=createFixture({lang:'en', seed:{...three, [tenant.orderKey]:[C3,'gone.example.com',C3,42,A3]}});
+  await flush();
+  f.press('.admin');
+  assert.deepEqual(order(f),[C3,A3,B3], 'stale and duplicate entries are ignored; unsaved tenants are appended');
+  const r=f.rows();
+  assert.ok(r[A3].up.hidden && r[A3].grip.hidden && !r[A3].edit.hidden, 'grip and arrows appear only in reorder mode');
+  f.press('.reorder');
+  assert.equal(f.element('.reorder').getAttribute('aria-pressed'),'true');
+  assert.ok(!r[A3].up.hidden && !r[A3].down.hidden && !r[A3].grip.hidden && r[A3].edit.hidden && r[A3].switchTo.hidden &&
+    r[A3].newTab.hidden && r[A3].check.hidden, 'row actions are swapped for the grip and the two arrows');
+  assert.equal(r[A3].grip.getAttribute('aria-hidden'),'true', 'the pointer-only grip is not a second keyboard path');
+  assert.equal(r[A3].grip.title,'Drag to reorder a.example.com');
+  assert.equal(r[A3].up.title,'Move a.example.com up');
+  assert.match(r[A3].up.innerHTML,/<svg/); assert.equal(r[A3].up.textContent,'', 'arrows are icon-only');
+  assert.ok(r[A3].edit.disabled && r[A3].check.disabled);
+  assert.ok(f.element('.editor').hidden && f.element('.tenant-search').disabled);
+  assert.equal(f.element('.reorder-note').textContent, locales.en.reorderHint.message);
+  assert.equal(r[B3].down.getAttribute('aria-label'),'Move b.example.com down');
+  r[B3].up.click(); await flush();
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[C3,B3,A3]);
+  assert.deepEqual(f.writes,[], 'no tenant preference is written');
+  assert.deepEqual(onlyTenantKeys(f.store), plain(three));
+  assert.deepEqual(order(f),[C3,B3,A3]);
+  assert.equal(f.element('.reorder-note').textContent,'Moved b.example.com up.');
+  f.press('.reorder');
+  assert.ok(r[A3].up.hidden && !r[A3].edit.hidden && !r[A3].edit.disabled && !f.element('.editor').hidden, 'leaving restores the actions');
+
+  const reopened=createFixture({seed:{...f.store, [K('d.example.com')]:pref('D','stripe')}});
+  await flush();
+  reopened.press('.admin');
+  assert.deepEqual(order(reopened),[C3,B3,A3,'d.example.com'], 'a new registration is appended');
+});
+
+test('arrow focus stays on the moved row and moves to the other arrow at an edge', async () => {
+  const f=createFixture({seed:{...three}});
+  await flush();
+  f.press('.admin'); f.press('.reorder');
+  const r=f.rows();
+  assert.ok(r[A3].up.disabled && !r[A3].down.disabled && r[C3].down.disabled && !r[C3].up.disabled, 'edges are disabled');
+  r[B3].up.focus(); r[B3].up.click(); await flush();
+  assert.deepEqual(order(f),[B3,A3,C3]);
+  assert.ok(r[B3].up.disabled);
+  assert.equal(f.shadow.activeElement, r[B3].down, 'reaching the top moves focus to the down arrow');
+  r[B3].down.click(); await flush();
+  assert.deepEqual(order(f),[A3,B3,C3]);
+  assert.equal(f.shadow.activeElement, r[B3].down, 'focus stays on the pressed arrow');
+  assert.equal(f.element('.reorder-note').textContent,'b.example.com を下に移動しました。');
+});
+
+test('focus is not pulled back to the row after the user moves on during a save', async () => {
+  let during=null;
+  const f=createFixture({lang:'en', seed:{...three}, onGet:()=>{ const run=during; during=null; run?.(); }});
+  await flush();
+  f.press('.admin'); f.press('.reorder');
+  const r=f.rows();
+  during=()=>f.element('.admin-close').focus();
+  r[B3].up.focus(); r[B3].up.click(); await flush();
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[B3,A3,C3]);
+  assert.equal(f.shadow.activeElement, f.element('.admin-close'), 'focus moved away during the save is kept');
+});
+
+test('a move from an outdated order is refused, refreshed from storage, and never reported as done', async () => {
+  const f=createFixture({lang:'en', seed:{...three}});
+  await flush();
+  f.press('.admin'); f.press('.reorder');
+  f.store[tenant.orderKey]=[C3,A3,B3]; // saved by another tab; its change event has not arrived yet
+  f.rows()[B3].up.focus(); f.rows()[B3].up.click(); await flush();
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[C3,A3,B3], 'B is not swapped with a neighbor the user never saw');
+  assert.equal(f.element('.reorder-note').textContent, locales.en.orderChanged.message);
+  assert.deepEqual(order(f),[C3,A3,B3], 'the list shows the authoritative order');
+  assert.equal(f.shadow.activeElement, f.rows()[B3].up, 'focus stays on the arrow for a retry');
+  f.rows()[B3].up.click(); await flush();
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[C3,B3,A3], 'the retry moves what is now visible');
+  assert.equal(f.element('.reorder-note').textContent,'Moved b.example.com up.');
+  assert.deepEqual(f.writes,[]);
+});
+
+test('a late stale order snapshot does not overwrite a newer storage notification', async () => {
+  let f, reads = 0;
+  const seed={...three};
+  f=createFixture({lang:'en', seed, getPrefs:async () => {
+    const data={...(f?.store ?? seed)};
+    if (++reads === 3) {
+      f.external(tenant.orderKey,[B3,C3,A3]);
+      await flush(); // deliver the newer notification before the older read returns
+    }
+    return data;
+  }});
+  await flush();
+  f.press('.admin'); f.press('.reorder');
+  f.store[tenant.orderKey]=[C3,A3,B3];
+  f.rows()[B3].up.click(); await flush(); await flush();
+  assert.deepEqual(order(f),[B3,C3,A3]);
+  assert.equal(f.element('.reorder-note').textContent, locales.en.orderChanged.message);
+});
+
+test('a move refuses and refreshes rows when another tab registered or deleted a tenant', async () => {
+  const D='d.example.com';
+  const f=createFixture({lang:'en', seed:{...three}});
+  await flush();
+  f.press('.admin'); f.press('.reorder');
+  f.store[K(D)]=pref('D','stripe'); // registered elsewhere, change event not delivered yet
+  f.rows()[C3].up.click(); await flush();
+  assert.equal(f.store[tenant.orderKey], undefined, 'no write from the list without D');
+  assert.equal(f.element('.reorder-note').textContent, locales.en.orderChanged.message);
+  assert.deepEqual(order(f),[A3,B3,C3,D], 'D is now listed');
+  assert.ok(!f.rows()[D].up.hidden && !f.rows()[D].grip.hidden, 'the new row is in reorder mode too');
+  delete f.store[K(B3)]; // deleted elsewhere
+  f.rows()[C3].up.click(); await flush();
+  assert.equal(f.store[tenant.orderKey], undefined);
+  assert.deepEqual(order(f),[A3,C3,D], 'B is gone');
+  f.rows()[D].up.click(); await flush();
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[A3,D,C3]);
+  assert.deepEqual(f.writes,[]);
+});
+
+const pointer = (row, type, y, x = 150, pointerId = 1) => row.grip.fire(type, {button:0, pointerId, clientX:x, clientY:y});
+
+test('dragging the grip shows an insertion line and saves the drop through the shared order path', async () => {
+  const f=createFixture({lang:'en', seed:{...three}});
+  await flush();
+  f.press('.admin');
+  const r=f.rows();
+  pointer(r[C3], 'pointerdown', 100); pointer(r[C3], 'pointermove', 10);
+  assert.ok(!r[C3].li.classList.contains('dragging'), 'no drag outside reorder mode');
+  f.press('.reorder');
+  pointer(r[C3], 'pointerdown', 100);
+  assert.ok(r[C3].li.classList.contains('dragging'));
+  assert.equal(r[C3].grip.captured, 1, 'the pointer is captured so moves outside the grip still arrive');
+  pointer(r[C3], 'pointermove', 50);
+  assert.ok(r[B3].li.classList.contains('drop-before'), 'line above B');
+  pointer(r[C3], 'pointermove', 10, 150, 2);
+  pointer(r[C3], 'pointerup', 10, 150, 2);
+  pointer(r[C3], 'pointercancel', 10, 150, 2);
+  assert.ok(r[B3].li.classList.contains('drop-before') && r[C3].li.classList.contains('dragging'),
+    'a second pointer does not steer, drop or cancel the active drag');
+  pointer(r[C3], 'pointermove', 10);
+  assert.ok(r[A3].li.classList.contains('drop-before') && !r[B3].li.classList.contains('drop-before'), 'line follows the pointer');
+  assert.equal(f.store[tenant.orderKey], undefined, 'nothing is saved while dragging');
+  pointer(r[C3], 'pointerup', 10); await flush();
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[C3,A3,B3]);
+  assert.deepEqual(order(f),[C3,A3,B3]);
+  assert.ok(Object.values(r).every(row => ['dragging','drop-before','drop-after'].every(c => !row.li.classList.contains(c))));
+  assert.equal(f.element('.reorder-note').textContent,'Moved c.example.com to position 1 of 3.');
+  assert.deepEqual(f.writes,[], 'no tenant preference is written');
+  assert.equal(f.frames.size,0, 'auto-scroll stops with the drag');
+
+  pointer(r[C3], 'pointerdown', 20); pointer(r[C3], 'pointermove', 115);
+  assert.ok(r[B3].li.classList.contains('drop-after'), 'line below the last row');
+  pointer(r[C3], 'pointerup', 115); await flush();
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[A3,B3,C3]);
+});
+
+test('a cancelled drag, a drop outside the list or in place saves nothing', async () => {
+  const f=createFixture({seed:{...three}});
+  await flush();
+  f.press('.admin'); f.press('.reorder');
+  const r=f.rows(), saved=() => f.store[tenant.orderKey];
+  pointer(r[A3], 'pointerdown', 20); pointer(r[A3], 'pointermove', 115);
+  pointer(r[A3], 'pointercancel', 115);
+  assert.ok(!r[C3].li.classList.contains('drop-after') && !r[A3].li.classList.contains('dragging'), 'cancel clears the line');
+  pointer(r[A3], 'pointerup', 115); await flush();
+  assert.equal(saved(), undefined, 'a release after cancel is ignored');
+  pointer(r[A3], 'pointerdown', 20); pointer(r[A3], 'pointermove', 115);
+  pointer(r[A3], 'pointerup', 115, 400); await flush();
+  assert.equal(saved(), undefined, 'released outside the list');
+  pointer(r[A3], 'pointerdown', 20); pointer(r[A3], 'pointermove', 55);
+  assert.ok(Object.values(r).every(row => !row.li.classList.contains('drop-before')), 'no line where nothing would change');
+  pointer(r[A3], 'pointerup', 55); await flush();
+  assert.equal(saved(), undefined, 'dropped in place');
+  pointer(r[A3], 'pointerdown', 20); pointer(r[A3], 'pointermove', 115);
+  f.press('.admin-close'); await flush();
+  assert.equal(f.frames.size, 0);
+  assert.equal(saved(), undefined, 'closing the manager ends the drag');
+  assert.deepEqual(f.writes,[]);
+});
+
+test('dragging near the list edge scrolls it, and a drop after the list re-sorted underneath is refused', async () => {
+  const f=createFixture({lang:'en', seed:{...three}});
+  await flush();
+  f.press('.admin'); f.press('.reorder');
+  const r=f.rows(), list=f.element('.tenant-list');
+  list.viewHeight=80;
+  pointer(r[A3], 'pointerdown', 20); pointer(r[A3], 'pointermove', 75);
+  f.frame(); f.frame();
+  assert.equal(list.scrollTop, 16, 'holding still near the bottom keeps scrolling');
+  assert.ok(r[C3].li.classList.contains('drop-before'), 'the line is recomputed for the scrolled rows');
+  pointer(r[A3], 'lostpointercapture', 75); list.scrollTop=0;
+  assert.equal(f.frames.size, 0);
+
+  list.viewHeight=120;
+  pointer(r[A3], 'pointerdown', 20); pointer(r[A3], 'pointermove', 115);
+  f.external(tenant.orderKey,[C3,B3,A3]); await flush(); // another tab's order arrives mid-drag
+  assert.deepEqual(order(f),[C3,B3,A3]);
+  pointer(r[A3], 'pointerup', 115); await flush();
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[C3,B3,A3], 'nothing is written from the old view');
+  assert.equal(f.element('.reorder-note').textContent, locales.en.orderChanged.message);
+});
+
+test('removing the banner ends an active drag before its next animation frame', async () => {
+  const f=createFixture({seed:{...three}});
+  await flush();
+  f.press('.admin'); f.press('.reorder');
+  const r=f.rows();
+  pointer(r[A3], 'pointerdown', 20);
+  assert.equal(f.frames.size,1);
+  f.changeDirectory(null);
+  assert.equal(f.frames.size,0);
+  pointer(r[A3], 'pointerup', 115); await flush();
+  assert.equal(f.store[tenant.orderKey],undefined);
+});
+
+test('registrations after a saved order are appended in the order they were made', async () => {
+  const D='d.example.com', Z='z.example.com';
+  const f=createFixture({seed:{[K(B3)]:pref('B','stripe'), [K(C3)]:pref('C','stripe')}});
+  await flush();
+  f.changeDirectory({...f.a, domain:Z}); f.press('.manage'); f.press('.save'); await flush();
+  assert.equal(f.store[tenant.orderKey], undefined, 'without a saved order the alphabetical default stays and no key is created');
+  f.external(tenant.orderKey,[C3,Z,B3]); await flush();
+  for (const domain of [D, A3]) {
+    f.changeDirectory({...f.a, domain}); f.press('.manage'); f.press('.save'); await flush();
+  }
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[C3,Z,B3,D,A3], 'D then A, not alphabetical');
+  f.changeDirectory({...f.a, domain:D}); f.press('.manage'); f.element('.name').value='renamed'; f.press('.save'); await flush();
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[C3,Z,B3,D,A3], 'editing a registered tenant keeps its place');
+  f.press('.manage'); f.press('.remove'); await flush();
+  f.press('.manage'); f.press('.save'); await flush();
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[C3,Z,B3,A3,D], 're-registering joins the end once');
+  f.press('.admin');
+  assert.deepEqual(order(f),[C3,Z,B3,A3,D]);
+});
+
+test('registering appends after existing tenants even if their saved order is incomplete', async () => {
+  const D='d.example.com';
+  const f=createFixture({seed:{...three, [tenant.orderKey]:[C3,A3,'gone.example.com',C3]}});
+  await flush();
+  f.changeDirectory({...f.a, domain:D}); f.press('.manage'); f.press('.save'); await flush();
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[C3,A3,B3,D]);
+  f.press('.admin');
+  assert.deepEqual(order(f),[C3,A3,B3,D]);
+});
+
+test('reordering is unavailable with a reason while the search filter is not empty', async () => {
+  const f=createFixture({lang:'en', seed:{...three}});
+  await flush();
+  f.press('.admin');
+  const search=f.element('.tenant-search');
+  search.value='b.example'; search.fire('input');
+  assert.ok(f.element('.reorder').disabled);
+  assert.equal(f.element('.reorder-note').textContent,'Clear the search to reorder.');
+  assert.equal(f.element('.reorder-note').hidden,false);
+  f.press('.reorder');
+  assert.equal(f.element('.reorder').getAttribute('aria-pressed'),'false');
+  search.value='  '; search.fire('input');
+  assert.equal(f.element('.reorder').disabled,false);
+  assert.equal(f.element('.reorder-note').hidden,true);
+});
+
+test('another tab’s order reorders rows in place without touching a pending edit', async () => {
+  const f=createFixture({seed:{...three}});
+  await flush();
+  f.press('.admin');
+  f.rows()[B3].edit.fire('click');
+  f.element('.admin-name').value='B pending'; f.element('.admin-name').fire('input');
+  f.swatch('紫','admin').fire('click');
+  assert.ok(f.element('.reorder').disabled, 'reordering waits for the individual edit');
+  const li=f.rows()[B3].li;
+  f.external(tenant.orderKey,[C3,B3,A3]); await flush();
+  assert.deepEqual(order(f),[C3,B3,A3]);
+  assert.equal(f.rows()[B3].li, li, 'rows are moved, not rebuilt');
+  assert.equal(f.element('.admin-name').value,'B pending');
+  assert.equal(f.rows()[B3].name.textContent,'B pending');
+  assert.equal(f.rows()[B3].chip.style.background,'#6A1B9A');
+  f.press('.admin-save'); await flush();
+  assert.deepEqual(plain(f.store[K(B3)]),pref('B pending','#6A1B9A'));
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[C3,B3,A3], 'saving a tenant keeps the shared order');
+});
+
+test('moves respect in-flight, stale and verified-directory guards', async () => {
+  let during=null;
+  const f=createFixture({seed:{...three}, onGet:()=>{ const run=during; during=null; run?.(); }});
+  await flush();
+  f.press('.admin'); f.press('.reorder');
+  let r=f.rows();
+  r[C3].up.click(); r[C3].up.fire('click'); r[B3].down.fire('click');
+  assert.ok(r[A3].down.disabled && f.element('.reorder').disabled, 'everything is locked while a move is saving');
+  await flush();
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[A3,C3,B3], 'only the first move ran');
+
+  during=()=>f.changeDirectory(f.b);
+  f.rows()[C3].up.click(); await flush();
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[A3,C3,B3], 'a directory switch during the read cancels the write');
+  assert.ok(f.rows()[B3].up.disabled);
+  assert.equal(f.element('.reorder-note').textContent, locales.ja.stale.message);
+  f.changeDirectory(f.a);
+  f.rows()[B3].up.fire('click'); await flush();
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[A3,C3,B3], 'returning does not revive the stale manager');
+
+  f.press('.admin-close'); f.press('.admin'); f.press('.reorder');
+  f.changeDirectory({...f.a, name:'', domain:null});
+  r=f.rows(); r[B3].up.fire('click'); await flush();
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[A3,C3,B3], 'an unverified directory cannot reorder');
   assert.deepEqual(f.writes,[]);
 });
