@@ -111,13 +111,13 @@
       background:color-mix(in srgb,var(--danger) 10%,var(--surface)); }
     .error.ok { border-inline-start-color:var(--ok); background:color-mix(in srgb,var(--ok) 10%,var(--surface)); }
     .actions { padding-top:4px; } .push { margin-inline-start:auto; }
-    .actions button,.row-edit,.row-switch,.row-new-tab { min-height:32px; padding:0 14px; border-radius:4px; font-weight:600;
+    .actions button,.reorder,.row-edit,.row-switch,.row-new-tab,.row-up,.row-down { min-height:32px; padding:0 14px; border-radius:4px; font-weight:600;
       color:var(--text); background:var(--surface); border:1px solid var(--stroke); }
-    :is(.actions button,.row-edit,.row-switch,.row-new-tab):hover:not(:disabled) { background:var(--subtle); }
-    .actions .primary { color:#fff; background:var(--brand); border-color:transparent; }
-    .actions .primary:hover:not(:disabled) { background:var(--brand-hover); }
+    :is(.actions button,.reorder,.row-edit,.row-switch,.row-new-tab,.row-up,.row-down):hover:not(:disabled) { background:var(--subtle); }
+    :is(.actions .primary,.reorder[aria-pressed=true]) { color:#fff; background:var(--brand); border-color:transparent; }
+    :is(.actions .primary,.reorder[aria-pressed=true]):hover:not(:disabled) { background:var(--brand-hover); }
     .actions .danger { color:var(--danger); }
-    :is(.actions button,.row-edit,.row-switch,.row-new-tab):disabled { opacity:.45; }
+    :is(.actions button,.reorder,.row-edit,.row-switch,.row-new-tab,.row-up,.row-down):disabled { opacity:.45; }
 
     .tenant-list { list-style:none; margin:0; padding:4px; display:grid; align-content:start; gap:2px; overflow:auto;
       border:1px solid var(--stroke); border-radius:6px; }
@@ -130,8 +130,9 @@
     .row-domain { font:600 13px/1.3 var(--mono); overflow-wrap:anywhere; }
     .row-name { font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
     .row-note { font-size:11px; font-weight:600; color:var(--accent); } .row-note.warn { color:var(--danger); }
-    .row-edit,.row-switch,.row-new-tab { flex:none; display:grid; place-items:center; width:30px; height:30px; min-height:30px; padding:0; }
-    .tenant-search { width:100%; min-width:0; }
+    .row-edit,.row-switch,.row-new-tab,.row-up,.row-down { flex:none; display:grid; place-items:center; width:30px; height:30px; min-height:30px; padding:0; }
+    .tools { display:flex; gap:8px; } .reorder { flex:none; padding:0 12px; }
+    .tenant-search { flex:1; width:100%; min-width:0; }
     .row-directory { font-size:12px; overflow-wrap:anywhere; }
     .editor { display:grid; gap:10px; padding:12px; border-radius:6px; border:1px solid var(--stroke); }
     /* A long bulk target list scrolls inside its own few lines instead of pushing the tenant list away. */
@@ -149,7 +150,7 @@
       .tenant-row { gap:4px; padding-inline:4px; }
       .row-main { gap:6px; }
       .chip { width:20px; height:20px; }
-      .row-edit,.row-switch,.row-new-tab { width:28px; height:28px; min-height:28px; }
+      .row-edit,.row-switch,.row-new-tab,.row-up,.row-down { width:28px; height:28px; min-height:28px; }
     }
   `);
   shadow.adoptedStyleSheets = [sheet];
@@ -190,7 +191,8 @@
           <div class="head">${icon('<path d="M6 4.5h7.5M6 8h7.5M6 11.5h7.5"/><circle cx="3" cy="4.5" r=".7"/><circle cx="3" cy="8" r=".7"/><circle cx="3" cy="11.5" r=".7"/>')}
             <h2>${h('managerTitle')}</h2></div>
           <p class="note">${h('managerNote')}</p>
-          <input class="tenant-search" type="search" aria-label="${h('searchTenants')}" placeholder="${h('searchTenants')}" autocomplete="off">
+          <div class="tools"><input class="tenant-search" type="search" aria-label="${h('searchTenants')}" placeholder="${h('searchTenants')}" autocomplete="off"><button class="reorder" type="button" aria-pressed="false" aria-describedby="azure-tenant-reorder-note">${h('reorder')}</button></div>
+          <p class="note reorder-note" id="azure-tenant-reorder-note" role="status" hidden></p>
           <ul class="tenant-list" aria-label="${h('listLabel')}"></ul>
           <p class="note empty" hidden>${h('emptyList')}</p>
           <div class="editor">
@@ -223,7 +225,8 @@
   const save = find<HTMLButtonElement>('.save'), remove = find<HTMLButtonElement>('.remove'), error = find('.error');
   const badge = find('.badge'), manageLabel = find('.manage-label'), plusIcon = find('.icon-plus'), settingsIcon = find('.icon-settings');
   const adminButton = find<HTMLButtonElement>('.admin'), adminPanel = find('.admin-panel'), list = find('.tenant-list');
-  const search = find<HTMLInputElement>('.tenant-search'), emptyList = find('.empty');
+  const search = find<HTMLInputElement>('.tenant-search'), emptyList = find('.empty'), editor = find('.editor');
+  const reorderButton = find<HTMLButtonElement>('.reorder'), reorderNote = find('.reorder-note');
   const editorTarget = find('.editor-target'), adminNameField = find('.admin-name-field'), adminName = find<HTMLInputElement>('.admin-name');
   const adminSave = find<HTMLButtonElement>('.admin-save'), adminRemove = find<HTMLButtonElement>('.admin-remove');
   const adminCancel = find<HTMLButtonElement>('.admin-cancel'), adminMessage = find('.admin-message');
@@ -234,13 +237,15 @@
   // base: fingerprint (tenant.sig) of the stored value when the panel opened; writes require storage to still match it.
   type Edit = {context:VerifiedContext; base:string; style:string; stale:boolean; busy:boolean; note:string};
   type Admin = {context:VerifiedContext; base:Map<string,string>; selected:Set<string>; target:string | null;
-    style:string; picked:boolean; stale:boolean; busy:boolean; note:string; done:string};
-  type Row = {li:HTMLElement; check:HTMLInputElement; chip:HTMLElement; directory:HTMLElement; name:HTMLElement; note:HTMLElement; edit:HTMLButtonElement; switchTo:HTMLButtonElement; newTab:HTMLButtonElement};
+    style:string; picked:boolean; stale:boolean; busy:boolean; reorder:boolean; note:string; done:string};
+  type Row = {li:HTMLElement; check:HTMLInputElement; chip:HTMLElement; directory:HTMLElement; name:HTMLElement; note:HTMLElement;
+    edit:HTMLButtonElement; switchTo:HTMLButtonElement; newTab:HTMLButtonElement; up:HTMLButtonElement; down:HTMLButtonElement};
   const prefs = new Map<string,TenantPreference>();
   const rows = new Map<string,Row>();
   const directoryNameKey = 'azureTenantBannerDirectory:';
   const directoryNames = new Map<string,string>();
   const observedDirectoryNames = new Map<string,string>();
+  let order: unknown; // raw stored value; tenant.orderedDomains discards anything unusable
   let current: TenantContext | null = null;
   let edit: Edit | null = null;
   let admin: Admin | null = null;
@@ -387,7 +392,8 @@
   function buildRows() {
     if (!admin) return;
     rows.clear();
-    const items = [...admin.base.keys()].sort().map(domain => {
+    // updateAdmin puts the rows in display order.
+    const items = [...admin.base.keys()].map(domain => {
       const li = make('li', 'tenant-row'), main = make('label', 'row-main');
       const check = make('input', 'row-check') as HTMLInputElement, chip = make('span', 'chip'), text = make('span', 'row-text');
       const code = make('code', 'row-domain'), name = make('span', 'row-name'), note = make('span', 'row-note');
@@ -409,11 +415,18 @@
         if (check.checked) admin.selected.add(domain); else admin.selected.delete(domain);
         admin.note = admin.done = ''; updateAdmin();
       });
+      const up = make('button', 'row-up') as HTMLButtonElement, down = make('button', 'row-down') as HTMLButtonElement;
+      up.type = down.type = 'button';
+      up.innerHTML = icon('<path d="M8 13V3M4 7l4-4 4 4"/>'); down.innerHTML = icon('<path d="M8 3v10m-4-4 4 4 4-4"/>');
+      up.title = t('moveUp', domain); up.setAttribute('aria-label', up.title);
+      down.title = t('moveDown', domain); down.setAttribute('aria-label', down.title);
       editButton.addEventListener('click', () => startEdit(domain));
       switchButton.addEventListener('click', () => openDirectory(domain, false));
       newTabButton.addEventListener('click', () => openDirectory(domain, true));
-      text.append(code, directory, name, note); main.append(check, chip, text); li.append(main, editButton, switchButton, newTabButton);
-      rows.set(domain, {li, check, chip, directory, name, note, edit:editButton, switchTo:switchButton, newTab:newTabButton});
+      up.addEventListener('click', () => void move(domain, -1));
+      down.addEventListener('click', () => void move(domain, 1));
+      text.append(code, directory, name, note); main.append(check, chip, text); li.append(main, editButton, switchButton, newTabButton, up, down);
+      rows.set(domain, {li, check, chip, directory, name, note, edit:editButton, switchTo:switchButton, newTab:newTabButton, up, down});
       return li;
     });
     list.replaceChildren(...items);
@@ -440,6 +453,11 @@
     const lock = a.stale || a.busy;
     const valid = validStyle(a.style);
     const query = fold(search.value.trim());
+    const focused = shadow.activeElement as HTMLButtonElement | null;
+    // Another tab's order is applied in place, so pending edits, selections and inputs stay as they are.
+    const sequence = tenant.orderedDomains(rows.keys(), order);
+    if (sequence.some((domain, i) => list.children[i] !== rows.get(domain)!.li))
+      list.replaceChildren(...sequence.map(domain => rows.get(domain)!.li));
     let visibleRows = 0;
     for (const [domain, row] of rows) {
       const name = directoryNames.get(domain) ?? '';
@@ -447,7 +465,13 @@
       row.li.hidden = !match(domain, query);
       if (row.li.hidden) a.selected.delete(domain); else visibleRows++;
     }
-    search.disabled = lock || !!a.target;
+    search.disabled = lock || !!a.target || a.reorder;
+    // Moving among a filtered subset would be ambiguous, so the mode needs the full list.
+    reorderButton.disabled = lock || !!a.target || !!query || !storageReady;
+    reorderButton.setAttribute('aria-pressed', String(a.reorder));
+    reorderNote.textContent = a.reorder ? a.note || (a.stale ? STALE : a.done || t('reorderHint')) : query ? t('reorderFiltered') : '';
+    reorderNote.hidden = !reorderNote.textContent;
+    editor.hidden = a.reorder;
     emptyList.hidden = visibleRows > 0;
     emptyList.textContent = t(rows.size ? 'noSearchResults' : 'emptyList');
     const targets = a.target ? [a.target] : [...a.selected].sort();
@@ -462,10 +486,17 @@
       row.note.classList.toggle('warn', moved);
       row.note.hidden = !row.note.textContent;
       row.check.checked = a.selected.has(domain);
-      row.check.disabled = row.edit.disabled = lock || !!a.target || moved;
+      row.check.disabled = row.edit.disabled = lock || !!a.target || moved || a.reorder;
       row.newTab.disabled = row.edit.disabled;
       row.switchTo.disabled = row.edit.disabled || domain === current?.domain || (a.picked && a.selected.size > 0);
+      // Reordering swaps the row actions for two arrows so narrow rows do not get more crowded.
+      row.check.hidden = row.edit.hidden = row.switchTo.hidden = row.newTab.hidden = a.reorder;
+      row.up.hidden = row.down.hidden = !a.reorder;
+      const at = sequence.indexOf(domain);
+      row.up.disabled = lock || !storageReady || at === 0;
+      row.down.disabled = lock || !storageReady || at === sequence.length - 1;
     }
+    if (focused && list.contains(focused)) keepFocus(focused);
     editorTarget.textContent = a.target ? t('editTarget', a.target) :
       targets.length ? t('bulkTargets', targets.length, targets.join(', ')) : t('bulkNone');
     adminNameField.hidden = adminRemove.hidden = adminCancel.hidden = !a.target;
@@ -485,6 +516,36 @@
     a.target = domain; a.style = saved.style; a.done = '';
     adminName.value = saved.name; adminStyle.show(saved.style);
     updateAdmin(); adminName.focus();
+  }
+  // Rearranging rows drops focus and an edge disables the pressed arrow; keep focus on the same row when possible.
+  function keepFocus(el: HTMLButtonElement) {
+    const row = [...rows.values()].find(r => r.li.contains(el));
+    if (!row || admin?.busy) return;
+    const target = [el, row.up, row.down].find(b => !b.disabled && !b.hidden) ?? adminPanel;
+    if (shadow.activeElement !== target) target.focus();
+  }
+  // Only the order key is written (via tenant.saveDomainMove), so tenant settings cannot be overwritten.
+  async function move(domain: string, offset: -1 | 1) {
+    const a = admin, row = rows.get(domain);
+    if (!a || !row || a.busy || !a.reorder || !storageReady) return;
+    const button = offset < 0 ? row.up : row.down;
+    transition();
+    if (a.stale || !tenant.same(a.context, read())) { a.stale = true; updateAdmin(); return; }
+    if (button.disabled) return;
+    // Saving disables the arrows; parking focus on the panel shows afterwards whether the user moved it elsewhere.
+    const fromRow = row.li.contains(shadow.activeElement);
+    if (fromRow) adminPanel.focus();
+    a.busy = true; a.note = a.done = ''; updateAdmin();
+    const result = await tenant.saveDomainMove(chrome.storage.local, domain, offset,
+      () => admin === a && a.reorder && !a.stale && tenant.same(a.context, read()));
+    a.busy = false;
+    if (result === 'stale') a.stale = true;
+    if (result === 'error') a.note = t('changeFailed');
+    // No numeric position: the cached order may be older than what saveDomainMove re-read and saved.
+    if (result === 'ok') a.done = t(offset < 0 ? 'movedUp' : 'movedDown', domain);
+    if (admin !== a) return;
+    updateAdmin();
+    if (fromRow && shadow.activeElement === adminPanel) keepFocus(button);
   }
 
   function render() {
@@ -610,7 +671,7 @@
     close(false);
     sync(); if (!current || current.domain === null || !storageReady) return;
     admin = {context:current, base:new Map([...prefs].map(([domain, pref]) => [domain, tenant.sig(pref)])),
-      selected:new Set(), target:null, style:'#1565C0', picked:false, stale:false, busy:false, note:'', done:''};
+      selected:new Set(), target:null, style:'#1565C0', picked:false, stale:false, busy:false, reorder:false, note:'', done:''};
     search.value = ''; adminStyle.show(admin.style); buildRows();
     adminPanel.hidden = false; adminButton.setAttribute('aria-expanded','true');
     updateAdmin(); adminPanel.focus();
@@ -638,6 +699,10 @@
   adminCancel.addEventListener('click', () => {
     if (!admin || admin.busy) return;
     admin.target = null; admin.picked = false; admin.done = ''; updateAdmin();
+  });
+  reorderButton.addEventListener('click', () => {
+    if (!admin || reorderButton.disabled) return;
+    admin.reorder = !admin.reorder; admin.note = admin.done = ''; updateAdmin();
   });
   adminName.addEventListener('input', () => updateAdmin());
   search.addEventListener('input', () => { if (admin) admin.note = ''; updateAdmin(); });
@@ -747,6 +812,7 @@
   adminRemove.addEventListener('click', () => void apply(true));
 
   function put(key: string, value: unknown) {
+    if (key === tenant.orderKey) { order = value; return; }
     if (key.startsWith(directoryNameKey)) {
       const domain = key.slice(directoryNameKey.length);
       if (tenant.domain(domain) !== domain) return;

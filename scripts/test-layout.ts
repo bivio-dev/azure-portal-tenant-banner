@@ -165,6 +165,23 @@ frame.onload = async () => {
       tenantRows[1].querySelector('.row-new-tab').getBoundingClientRect().left >= tenantRows[1].querySelector('.row-switch').getBoundingClientRect().right,
       'manager search filters the list while keeping the two row actions visible');
     searchTenants.value = ''; searchTenants.dispatchEvent(new Event('input'));
+    // Narrow reorder mode: rows swap their actions for two arrows, and keyboard focus follows the moved row.
+    const reorder = root.querySelector('.reorder'), otherRow = tenantRows[1];
+    const visibleButtons = row => [...row.querySelectorAll('button')].filter(el => el.getClientRects().length > 0).map(el => el.className).join();
+    const order = () => [...root.querySelectorAll('.row-domain')].map(el => el.textContent).join();
+    reorder.click();
+    check(reorder.getAttribute('aria-pressed') === 'true' && rect(reorder).right <= rect(adminPanel).right &&
+      [...tenantRows].every(row => visibleButtons(row) === 'row-up,row-down' && row.scrollWidth <= row.clientWidth),
+      'narrow reorder rows show only the two arrows without overflow');
+    otherRow.querySelector('.row-up').focus(); otherRow.querySelector('.row-up').click();
+    await until(() => order() === 'other.test,example.test' && root.activeElement === otherRow.querySelector('.row-down'),
+      'moving a row to the top keeps keyboard focus on its enabled arrow');
+    otherRow.querySelector('.row-down').click();
+    await until(() => order() === 'example.test,other.test' && root.activeElement === otherRow.querySelector('.row-up'),
+      'moving the row back to the bottom keeps focus on the row');
+    check(win.fixtureWrites.length === 0, 'reordering must not write tenant settings');
+    reorder.click();
+    check(visibleButtons(otherRow) === 'row-edit,row-switch,row-new-tab', 'leaving reorder mode restores the row actions');
     root.querySelectorAll('.row-check')[1].click();
     root.querySelector('.admin-presets .swatch[data-style="#1565C0"]').click();
     root.querySelector('.admin-save').click(); await tick();

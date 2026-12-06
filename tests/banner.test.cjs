@@ -33,7 +33,7 @@ class El {
   setAttribute(k,v) { this.attrs[k]=String(v); }
   getAttribute(k) { return this.attrs[k] ?? null; }
   toggleAttribute(k,on) { if (on) this.attrs[k]=''; else delete this.attrs[k]; }
-  focus() {} remove() { this.isConnected=false; this.parentElement=null; }
+  focus() { El.active = this; } remove() { this.isConnected=false; this.parentElement=null; }
   contains(el) { return el === this || this.children.some(child => child.contains(el)); }
   getClientRects() { return [1]; }
   click() { if (!this.disabled) this.fire('click'); }
@@ -42,7 +42,8 @@ class El {
 
 function createFixture({seed = {}, getPrefs, onGet, lang = 'ja', initialURL = 'https://portal.azure.com/'} = {}) {
   const made = new Map(), created = [];
-  const shadow = {querySelector:element, addEventListener(){}};
+  El.active = null;
+  const shadow = {querySelector:element, addEventListener(){}, get activeElement() { return El.active; }};
   function element(key) {
     if (!made.has(key)) made.set(key, Object.assign(new El(key), {attachShadow:()=>shadow}));
     return made.get(key);
@@ -78,8 +79,8 @@ function createFixture({seed = {}, getPrefs, onGet, lang = 'ja', initialURL = 'h
   const swatch = (title, group) => created.filter(el => el.className === 'swatch' && el.title === title)[group === 'admin' ? 1 : 0];
   function rows() {
     return Object.fromEntries(element('.tenant-list').children.map(li => {
-      const [main, edit, switchTo, newTab] = li.children, [check, chip, text] = main.children, [domain, directory, name, note] = text.children;
-      return [domain.textContent, {li, check, chip, directory, name, note, edit, switchTo, newTab, select(on = true) { check.checked = on; check.fire('change'); }}];
+      const [main, edit, switchTo, newTab, up, down] = li.children, [check, chip, text] = main.children, [domain, directory, name, note] = text.children;
+      return [domain.textContent, {li, check, chip, directory, name, note, edit, switchTo, newTab, up, down, select(on = true) { check.checked = on; check.fire('change'); }}];
     }));
   }
   return {a,b,root,shadow,windows,document:sandbox.document,originalSheet,store,writes,log,element,swatch,rows,navigated,opened,
@@ -764,5 +765,133 @@ test('open in a new tab preserves the current Portal tab and rejects stale or hi
   search.value=''; search.fire('input');
   f.changeDirectory({...f.a, name:'', domain:null}); rows[B].newTab.fire('click');
   assert.equal(f.opened.length,1);
+  assert.deepEqual(f.writes,[]);
+});
+
+const A3='a.example.com', B3='b.example.com', C3='c.example.com';
+const three={[K(A3)]:pref('A','#C62828'), [K(B3)]:pref('B','#2E7D32'), [K(C3)]:pref('C','#1565C0')};
+const order = f => Object.keys(f.rows());
+const onlyTenantKeys = store => plain(Object.fromEntries(Object.entries(store).filter(([key]) => key.startsWith(tenant.key))));
+
+test('reorder mode saves only the order key, and the saved order is read on load', async () => {
+  const f=createFixture({lang:'en', seed:{...three, [tenant.orderKey]:[C3,'gone.example.com',C3,42,A3]}});
+  await flush();
+  f.press('.admin');
+  assert.deepEqual(order(f),[C3,A3,B3], 'stale and duplicate entries are ignored; unsaved tenants are appended');
+  const r=f.rows();
+  assert.ok(r[A3].up.hidden && !r[A3].edit.hidden, 'arrows appear only in reorder mode');
+  f.press('.reorder');
+  assert.equal(f.element('.reorder').getAttribute('aria-pressed'),'true');
+  assert.ok(!r[A3].up.hidden && r[A3].edit.hidden && r[A3].switchTo.hidden && r[A3].newTab.hidden && r[A3].check.hidden,
+    'row actions are swapped for the two arrows');
+  assert.ok(r[A3].edit.disabled && r[A3].check.disabled);
+  assert.ok(f.element('.editor').hidden && f.element('.tenant-search').disabled);
+  assert.equal(f.element('.reorder-note').textContent, locales.en.reorderHint.message);
+  assert.equal(r[B3].down.getAttribute('aria-label'),'Move b.example.com down');
+  r[B3].up.click(); await flush();
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[C3,B3,A3]);
+  assert.deepEqual(f.writes,[], 'no tenant preference is written');
+  assert.deepEqual(onlyTenantKeys(f.store), plain(three));
+  assert.deepEqual(order(f),[C3,B3,A3]);
+  assert.equal(f.element('.reorder-note').textContent,'Moved b.example.com up.');
+  f.press('.reorder');
+  assert.ok(r[A3].up.hidden && !r[A3].edit.hidden && !r[A3].edit.disabled && !f.element('.editor').hidden, 'leaving restores the actions');
+
+  const reopened=createFixture({seed:{...f.store, [K('d.example.com')]:pref('D','stripe')}});
+  await flush();
+  reopened.press('.admin');
+  assert.deepEqual(order(reopened),[C3,B3,A3,'d.example.com'], 'a new registration is appended');
+});
+
+test('arrow focus stays on the moved row and moves to the other arrow at an edge', async () => {
+  const f=createFixture({seed:{...three}});
+  await flush();
+  f.press('.admin'); f.press('.reorder');
+  const r=f.rows();
+  assert.ok(r[A3].up.disabled && !r[A3].down.disabled && r[C3].down.disabled && !r[C3].up.disabled, 'edges are disabled');
+  r[B3].up.focus(); r[B3].up.click(); await flush();
+  assert.deepEqual(order(f),[B3,A3,C3]);
+  assert.ok(r[B3].up.disabled);
+  assert.equal(f.shadow.activeElement, r[B3].down, 'reaching the top moves focus to the down arrow');
+  r[B3].down.click(); await flush();
+  assert.deepEqual(order(f),[A3,B3,C3]);
+  assert.equal(f.shadow.activeElement, r[B3].down, 'focus stays on the pressed arrow');
+  assert.equal(f.element('.reorder-note').textContent,'b.example.com を下に移動しました。');
+});
+
+test('a move notice does not trust the cached position, and focus is not pulled back after the user moves on', async () => {
+  let during=null;
+  const f=createFixture({lang:'en', seed:{...three}, onGet:()=>{ const run=during; during=null; run?.(); }});
+  await flush();
+  f.press('.admin'); f.press('.reorder');
+  const r=f.rows();
+  f.store[tenant.orderKey]=[C3,A3,B3]; // saved by another tab; its change event has not arrived yet
+  during=()=>f.element('.admin-close').focus();
+  r[B3].up.focus(); r[B3].up.click(); await flush();
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[C3,B3,A3], 'the move applies to the latest saved order');
+  assert.equal(f.element('.reorder-note').textContent,'Moved b.example.com up.', 'no position from the stale cache');
+  assert.equal(f.shadow.activeElement, f.element('.admin-close'), 'focus moved away during the save is kept');
+});
+
+test('reordering is unavailable with a reason while the search filter is not empty', async () => {
+  const f=createFixture({lang:'en', seed:{...three}});
+  await flush();
+  f.press('.admin');
+  const search=f.element('.tenant-search');
+  search.value='b.example'; search.fire('input');
+  assert.ok(f.element('.reorder').disabled);
+  assert.equal(f.element('.reorder-note').textContent,'Clear the search to reorder.');
+  assert.equal(f.element('.reorder-note').hidden,false);
+  f.press('.reorder');
+  assert.equal(f.element('.reorder').getAttribute('aria-pressed'),'false');
+  search.value='  '; search.fire('input');
+  assert.equal(f.element('.reorder').disabled,false);
+  assert.equal(f.element('.reorder-note').hidden,true);
+});
+
+test('another tab’s order reorders rows in place without touching a pending edit', async () => {
+  const f=createFixture({seed:{...three}});
+  await flush();
+  f.press('.admin');
+  f.rows()[B3].edit.fire('click');
+  f.element('.admin-name').value='B pending'; f.element('.admin-name').fire('input');
+  f.swatch('紫','admin').fire('click');
+  assert.ok(f.element('.reorder').disabled, 'reordering waits for the individual edit');
+  const li=f.rows()[B3].li;
+  f.external(tenant.orderKey,[C3,B3,A3]); await flush();
+  assert.deepEqual(order(f),[C3,B3,A3]);
+  assert.equal(f.rows()[B3].li, li, 'rows are moved, not rebuilt');
+  assert.equal(f.element('.admin-name').value,'B pending');
+  assert.equal(f.rows()[B3].name.textContent,'B pending');
+  assert.equal(f.rows()[B3].chip.style.background,'#6A1B9A');
+  f.press('.admin-save'); await flush();
+  assert.deepEqual(plain(f.store[K(B3)]),pref('B pending','#6A1B9A'));
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[C3,B3,A3], 'saving a tenant keeps the shared order');
+});
+
+test('moves respect in-flight, stale and verified-directory guards', async () => {
+  let during=null;
+  const f=createFixture({seed:{...three}, onGet:()=>{ const run=during; during=null; run?.(); }});
+  await flush();
+  f.press('.admin'); f.press('.reorder');
+  let r=f.rows();
+  r[C3].up.click(); r[C3].up.fire('click'); r[B3].down.fire('click');
+  assert.ok(r[A3].down.disabled && f.element('.reorder').disabled, 'everything is locked while a move is saving');
+  await flush();
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[A3,C3,B3], 'only the first move ran');
+
+  during=()=>f.changeDirectory(f.b);
+  f.rows()[C3].up.click(); await flush();
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[A3,C3,B3], 'a directory switch during the read cancels the write');
+  assert.ok(f.rows()[B3].up.disabled);
+  assert.equal(f.element('.reorder-note').textContent, locales.ja.stale.message);
+  f.changeDirectory(f.a);
+  f.rows()[B3].up.fire('click'); await flush();
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[A3,C3,B3], 'returning does not revive the stale manager');
+
+  f.press('.admin-close'); f.press('.admin'); f.press('.reorder');
+  f.changeDirectory({...f.a, name:'', domain:null});
+  r=f.rows(); r[B3].up.fire('click'); await flush();
+  assert.deepEqual(plain(f.store[tenant.orderKey]),[A3,C3,B3], 'an unverified directory cannot reorder');
   assert.deepEqual(f.writes,[]);
 });

@@ -122,6 +122,47 @@
   "noSearchResults": {
     "message": "No matching directories."
   },
+  "reorder": {
+    "message": "Reorder"
+  },
+  "reorderHint": {
+    "message": "Use the arrow buttons to change the order. It is saved in this browser."
+  },
+  "reorderFiltered": {
+    "message": "Clear the search to reorder."
+  },
+  "moveUp": {
+    "message": "Move $DOMAIN$ up",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "moveDown": {
+    "message": "Move $DOMAIN$ down",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "movedUp": {
+    "message": "Moved $DOMAIN$ up.",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "movedDown": {
+    "message": "Moved $DOMAIN$ down.",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
   "switchRow": {
     "message": "Switch to $DOMAIN$",
     "placeholders": {

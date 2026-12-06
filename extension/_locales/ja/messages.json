@@ -122,6 +122,47 @@
   "noSearchResults": {
     "message": "一致するディレクトリがありません。"
   },
+  "reorder": {
+    "message": "並べ替え"
+  },
+  "reorderHint": {
+    "message": "矢印ボタンで順番を変更します。順番はこのブラウザに保存されます。"
+  },
+  "reorderFiltered": {
+    "message": "並べ替えるには検索を解除してください。"
+  },
+  "moveUp": {
+    "message": "$DOMAIN$ を上へ移動",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "moveDown": {
+    "message": "$DOMAIN$ を下へ移動",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "movedUp": {
+    "message": "$DOMAIN$ を上に移動しました。",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "movedDown": {
+    "message": "$DOMAIN$ を下に移動しました。",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
   "switchRow": {
     "message": "$DOMAIN$ に切り替え",
     "placeholders": {
