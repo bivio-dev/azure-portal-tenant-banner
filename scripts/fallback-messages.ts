@@ -1,9 +1,9 @@
 import { join } from 'node:path';
 
-// Content scripts cannot import JSON, so banner.js gets the default_locale catalog as a classic-script global
-// for when chrome.i18n returns nothing. _locales/en/messages.json stays the only source.
+// Generate classic-script fallback catalogs from the shipped translations.
 const extension = join(import.meta.dir, '..', 'extension');
-const messages = await Bun.file(join(extension, '_locales', 'en', 'messages.json')).json();
+const messages = Object.fromEntries(await Promise.all(['en', 'ja'].map(async lang =>
+  [lang, await Bun.file(join(extension, '_locales', lang, 'messages.json')).json()])));
 await Bun.write(join(extension, 'fallback-messages.js'),
-  '// Generated from _locales/en/messages.json by scripts/fallback-messages.ts. Do not edit.\n' +
+  '// Generated from _locales/{en,ja}/messages.json. Do not edit.\n' +
   `const AzureTenantBannerFallback = ${JSON.stringify(messages)};\n`);

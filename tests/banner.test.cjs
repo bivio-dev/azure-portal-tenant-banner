@@ -590,6 +590,18 @@ test('a registration that cannot be saved says why, and an invalidated extension
   assert.deepEqual(f.navigated,[], 'the page is never reloaded automatically');
 });
 
+test('Japanese reload instructions keep their language if Chrome localization stops after mounting', async () => {
+  const f=createFixture({lang:'ja-JP'});
+  await flush();
+  assert.match(f.shadow.innerHTML, /role="region" lang="ja"/);
+  delete f.chrome.runtime.id;
+  f.chrome.i18n.getMessage=()=>{ throw new Error('Extension context invalidated.'); };
+  f.chrome.storage.local.get=()=>{ throw new Error('Extension context invalidated.'); };
+  f.press('.manage'); f.press('.save'); await flush();
+  assert.equal(f.element('.error').textContent,locales.ja.contextInvalidated.message);
+  assert.deepEqual(f.writes,[]);
+});
+
 test('a directory-name write-back that throws cannot abort rendering or a later save attempt', async () => {
   const saved={[K('a.example.com')]:pref('A','#C62828')};
   const f=createFixture({lang:'en', seed:{...saved}});
