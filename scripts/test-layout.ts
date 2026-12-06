@@ -209,6 +209,24 @@ frame.onload = async () => {
     check(firstRow.classList.contains('drop-after'), 'the line can mark the end of the list');
     pointer(otherRow, 'pointerup', end);
     await until(() => order() === 'example.test,other.test', 'dropping below the last row moves it to the end');
+    // Use trusted Chrome mouse input as well as synthetic cancel/edge checks above.
+    list.scrollTop = 0;
+    await tick();
+    const grip = otherRow.querySelector('.row-grip');
+    let captured = false;
+    grip.addEventListener('pointermove', event => {
+      if (event.isTrusted && grip.hasPointerCapture(event.pointerId)) captured = true;
+    });
+    const outer = rect(frame), from = rect(grip), destination = rect(firstRow);
+    window.trustedDrag = {
+      x: outer.left + from.left + from.width / 2,
+      from: outer.top + from.top + from.height / 2,
+      to: outer.top + Math.max(rect(list).top + 2, destination.top + 3)
+    };
+    await until(() => order() === 'other.test,example.test', 'native Chrome drag saves the intended order');
+    check(captured, 'native Chrome pointer capture continues outside the grip');
+    otherRow.querySelector('.row-down').click();
+    await until(() => order() === 'example.test,other.test', 'restore the original order after native input');
     check(win.fixtureWrites.length === 0, 'reordering must not write tenant settings');
     reorder.click();
     check(visibleButtons(otherRow) === 'row-edit,row-switch,row-new-tab', 'leaving reorder mode restores the row actions');
@@ -472,12 +490,22 @@ async function run(html: string) {
     await call('Runtime.enable');
     const navigation = await call('Page.navigate', {url: 'data:text/html;charset=utf-8;base64,' + Buffer.from(html).toString('base64')});
     if (navigation?.errorText) throw new Error(`Chrome fixture navigation failed: ${navigation.errorText}`);
+    let trustedDragRun = false;
     await waitForLayoutResult(async () => {
       const response = await call('Runtime.evaluate', {expression: `(() => {
         const result = document.querySelector('#result');
-        return result && {status: result.dataset.status, detail: result.textContent};
+        return result && {status: result.dataset.status, detail: result.textContent, trustedDrag: window.trustedDrag};
       })()`, returnByValue: true});
-      return response?.result?.value;
+      const state = response?.result?.value;
+      if (!trustedDragRun && state?.trustedDrag) {
+        trustedDragRun = true;
+        const {x, from, to} = state.trustedDrag;
+        await call('Input.dispatchMouseEvent', {type:'mouseMoved', x, y:from, buttons:0});
+        await call('Input.dispatchMouseEvent', {type:'mousePressed', x, y:from, button:'left', buttons:1, clickCount:1});
+        await call('Input.dispatchMouseEvent', {type:'mouseMoved', x, y:to, button:'left', buttons:1});
+        await call('Input.dispatchMouseEvent', {type:'mouseReleased', x, y:to, button:'left', buttons:0, clickCount:1});
+      }
+      return state;
     });
   } catch (error) {
     const diagnostics = [...exceptions, stderr()].filter(Boolean).join('\n');
