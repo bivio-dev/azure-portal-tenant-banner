@@ -49,7 +49,7 @@ class El {
   setPointerCapture(id) { this.captured = id; }
 }
 
-function createFixture({seed = {}, getPrefs, onGet, lang = 'ja', initialURL = 'https://portal.azure.com/'} = {}) {
+function createFixture({seed = {}, getPrefs, onGet, lang = 'ja', messages, initialURL = 'https://portal.azure.com/'} = {}) {
   const made = new Map(), created = [];
   El.active = null;
   const shadow = {querySelector:element, addEventListener(){}, get activeElement() { return El.active; }};
@@ -78,7 +78,7 @@ function createFixture({seed = {}, getPrefs, onGet, lang = 'ja', initialURL = 'h
     window:{open:(...args)=>opened.push(args), addEventListener:(event,fn)=>{windows[event]=fn;}},
     document:{adoptedStyleSheets:[originalSheet],documentElement:root,visibilityState:'visible',addEventListener:(event, fn)=>{documentEvents[event]=fn;},
       createElement:tag=>{ if (tag==='div') return element('host'); const el=new El(tag); created.push(el); return el; }},
-    chrome:{i18n:i18n(lang), storage:{onChanged:{addListener(fn){changed.push(fn);}},local:{
+    chrome:{i18n:messages ?? i18n(lang), runtime:{id:'test-extension'}, storage:{onChanged:{addListener(fn){changed.push(fn);}},local:{
       get:getPrefs || (async keys=>{ await onGet?.(); return pick(keys); }),
       set:async values=>{ const keys=Object.keys(values).filter(k=>k.startsWith(tenant.key));
         if (keys.length) { writes.push('set'); log.push(['set',keys]); } Object.assign(store,values);
@@ -87,7 +87,8 @@ function createFixture({seed = {}, getPrefs, onGet, lang = 'ja', initialURL = 'h
         for (const k of [keys].flat()) delete store[k]; notify(Object.fromEntries([keys].flat().map(k=>[k,{}]))); }
     }}}
   };
-  vm.runInNewContext(fs.readFileSync(path.join(base,'banner.js'),'utf8'),sandbox);
+  // Same order and shared global scope as the manifest's content_scripts entry.
+  vm.runInNewContext(['fallback-messages.js','banner.js'].map(name => fs.readFileSync(path.join(base,name),'utf8')).join('\n'),sandbox);
   const swatch = (title, group) => created.filter(el => el.className === 'swatch' && el.title === title)[group === 'admin' ? 1 : 0];
   function rows() {
     return Object.fromEntries(element('.tenant-list').children.map(li => {
@@ -97,7 +98,7 @@ function createFixture({seed = {}, getPrefs, onGet, lang = 'ja', initialURL = 'h
   }
   // Runs the animation frames that are pending now (frames scheduled while running wait for the next call).
   function frame() { const pending=[...frames]; frames.clear(); for (const [, fn] of pending) fn(); }
-  return {a,b,root,shadow,windows,document:sandbox.document,originalSheet,store,writes,log,element,swatch,rows,navigated,opened,frame,frames,
+  return {a,b,root,shadow,windows,document:sandbox.document,chrome:sandbox.chrome,originalSheet,store,writes,log,element,swatch,rows,navigated,opened,frame,frames,
     press:key=>element(key).fire('click'),
     external(key,value) { if (value === undefined) delete store[key]; else store[key]=value; notify({[key]:{newValue:value}}); },
     changeDirectory(next) {live=next; windows.hashchange();},
@@ -564,6 +565,81 @@ test('every Japanese message has an English source with the same placeholders, a
   for (const [name] of tenant.presets) assert.ok(locales.en[name], 'preset label ' + name);
   // tenant.js legitimately parses Japanese Portal text (full-width parentheses); only banner.js renders UI.
   assert.doesNotMatch(fs.readFileSync(path.join(base,'banner.js'),'utf8').replace(/\/\/.*$/gm,''), japanese);
+});
+
+test('blank or throwing chrome.i18n still renders bundled English labels instead of an empty UI', async () => {
+  for (const getMessage of [() => '', () => undefined, () => { throw new Error('Extension context invalidated.'); }]) {
+    const f=createFixture({messages:{getMessage}});
+    await flush();
+    const html=f.shadow.innerHTML;
+    assert.match(html, /class="bar" role="region" lang="en" aria-label="Current Azure directory"/);
+    for (const name of ['namePlaceholder','searchTenants']) assert.ok(html.includes(`placeholder="${locales.en[name].message}"`), name);
+    for (const name of ['settingsTitle','managerTitle']) assert.ok(html.includes(`<h2>${locales.en[name].message}</h2>`), name);
+    assert.ok(html.includes(`>${locales.en.save.message}</button>`));
+    assert.equal(f.element('.manage-label').textContent,'Register');
+    assert.ok(f.swatch('Blue'), 'color labels');
+    f.press('.manage');
+    assert.equal(f.element('.target').textContent,'Domain: a.example.com', 'placeholders are substituted');
+  }
+});
+
+// Locally reproduces a plausible state (blank i18n, storage that loaded and later fails); not a confirmed Windows cause.
+test('a registration that cannot be saved says why, and an invalidated extension asks for a page reload', async () => {
+  const other={[K('b.example.com')]:pref('B','#2E7D32')};
+  const f=createFixture({messages:{getMessage:()=>''}, seed:{...other}});
+  await flush();
+  const local=f.chrome.storage.local, set=local.set;
+  local.set=async () => { throw new Error('QUOTA_BYTES quota exceeded'); };
+  f.press('.manage'); f.element('.name').value='PROD'; f.press('.save'); await flush();
+  assert.equal(f.element('.error').hidden,false);
+  assert.equal(f.element('.error').textContent,locales.en.changeFailed.message);
+  assert.ok(f.element('.save').disabled, 'a failed attempt stays locked until the panel is reopened');
+  f.press('.close'); local.set=set;
+  // An extension update or reload orphans the script: chrome.runtime.id is gone and API calls throw.
+  delete f.chrome.runtime.id;
+  local.get=local.set=local.remove=() => { throw new Error('Extension context invalidated.'); };
+  f.press('.manage'); f.element('.name').value='PROD'; f.press('.save'); await flush();
+  assert.equal(f.element('.error').hidden,false);
+  assert.equal(f.element('.error').textContent,locales.en.contextInvalidated.message);
+  assert.deepEqual(plain(f.store),plain(other), 'nothing is written or erased');
+  assert.deepEqual(f.navigated,[], 'the page is never reloaded automatically');
+});
+
+test('partial Chrome translations cannot mix English labels into a Japanese document', async () => {
+  const f=createFixture({messages:{getUILanguage:()=> 'ja-JP', getMessage:()=> 'English label'}});
+  await flush();
+  const html=f.shadow.innerHTML;
+  assert.match(html, /role="region" lang="ja"/);
+  assert.ok(html.includes(`<h2>${locales.ja.managerTitle.message}</h2>`));
+  assert.equal(f.element('.manage-label').textContent,locales.ja.register.message);
+  assert.doesNotMatch(html,/English label/);
+});
+
+test('Japanese reload instructions keep their language if Chrome localization stops after mounting', async () => {
+  const f=createFixture({lang:'ja-JP'});
+  await flush();
+  assert.match(f.shadow.innerHTML, /role="region" lang="ja"/);
+  delete f.chrome.runtime.id;
+  f.chrome.i18n.getMessage=()=>{ throw new Error('Extension context invalidated.'); };
+  f.chrome.storage.local.get=()=>{ throw new Error('Extension context invalidated.'); };
+  f.press('.manage'); f.press('.save'); await flush();
+  assert.equal(f.element('.error').textContent,locales.ja.contextInvalidated.message);
+  assert.deepEqual(f.writes,[]);
+});
+
+test('a directory-name write-back that throws cannot abort rendering or a later save attempt', async () => {
+  const saved={[K('a.example.com')]:pref('A','#C62828')};
+  const f=createFixture({lang:'en', seed:{...saved}});
+  await flush();
+  const stored=plain(f.store);
+  delete f.chrome.runtime.id;
+  const local=f.chrome.storage.local;
+  local.get=local.set=local.remove=() => { throw new Error('Extension context invalidated.'); };
+  f.changeDirectory({...f.a, name:'A renamed'});
+  assert.equal(f.element('.readout span').textContent,'A renamed');
+  f.press('.manage'); f.press('.save'); await flush();
+  assert.equal(f.element('.error').textContent,locales.en.contextInvalidated.message);
+  assert.deepEqual(plain(f.store),stored);
 });
 
 test('a resize alone re-reads the account area: wide → narrow (unverified) → wide, without reviving a stale panel', async () => {

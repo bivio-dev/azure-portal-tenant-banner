@@ -289,6 +289,9 @@
   "changeFailed": {
     "message": "Could not change the settings."
   },
+  "contextInvalidated": {
+    "message": "Could not change the settings because the extension was updated or reloaded. Reload this page, then try again."
+  },
   "targetDomain": {
     "message": "Domain: $DOMAIN$",
     "placeholders": {

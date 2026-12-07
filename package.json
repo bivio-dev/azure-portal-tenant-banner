@@ -4,7 +4,7 @@
   "packageManager": "bun@1.4.4",
   "scripts": {
     "typecheck": "bun --bun tsc --noEmit",
-    "build": "bun --bun tsc",
+    "build": "bun --bun tsc && bun scripts/fallback-messages.ts",
     "test": "bun run build && bun test",
     "test:layout": "bun run build && bun scripts/test-layout.ts",
     "package": "bun scripts/package.ts"

@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 const root = resolve(import.meta.dir, '..');
 // Paths are kept inside the ZIP: Chrome requires _locales/<lang>/messages.json beside manifest.json.
 export const iconSizes = [16, 32, 48, 128] as const;
-export const files = ['manifest.json', 'tenant.js', 'banner.js', '_locales/en/messages.json', '_locales/ja/messages.json', ...iconSizes.map(size => `icons/icon${size}.png`)] as const;
+export const files = ['manifest.json', 'tenant.js', 'fallback-messages.js', 'banner.js', '_locales/en/messages.json', '_locales/ja/messages.json', ...iconSizes.map(size => `icons/icon${size}.png`)] as const;
 
 export function tagFor(version: unknown, releaseTag: string | undefined) {
   if (
