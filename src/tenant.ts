@@ -10,6 +10,7 @@ type TenantContext = VerifiedContext | UnknownContext;
 const AzureTenantBanner = (() => {
   'use strict';
   const key = 'azureTenantBanner:';
+  const orderKey = 'azureTenantBannerOrder';
   const hex = /^#[0-9a-f]{6}$/i;
   // [i18n message name, style]
   const presets: readonly (readonly [string, PresetStyle])[] = [
@@ -69,6 +70,47 @@ const AzureTenantBanner = (() => {
   function sig(value: unknown): string {
     return valid(value) ? JSON.stringify([value.name, value.style]) : '';
   }
+  // Display order is independent of preferences. Untouched profiles retain the
+  // alphabetical default; stale and duplicate entries cannot create extra rows.
+  function orderedDomains(registered: Iterable<string>, stored: unknown): string[] {
+    const remaining = new Set(registered);
+    const ordered: string[] = [];
+    if (Array.isArray(stored)) for (const entry of stored) {
+      if (typeof entry === 'string' && remaining.delete(entry)) ordered.push(entry);
+    }
+    return ordered.concat([...remaining].sort());
+  }
+  function registeredDomains(stored: Record<string, unknown>): string[] {
+    const domains: string[] = [];
+    for (const [field, value] of Object.entries(stored)) {
+      if (!field.startsWith(key) || !valid(value)) continue;
+      const name = field.slice(key.length);
+      if (domain(name) === name) domains.push(name);
+    }
+    return domains;
+  }
+  // Arrow and drag moves share this write. `seen` is the order the user acted on and `next` its rearrangement.
+  // Storage must still produce exactly `seen` from its own registrations; otherwise another tab registered,
+  // deleted or reordered meanwhile and the move would land in the wrong place, so nothing is written.
+  // shortcut: chrome.storage has no compare-and-set; a write landing between get and set can still be lost.
+  async function saveDomainOrder(
+    storage: Pick<chrome.storage.StorageArea, 'get' | 'set'>,
+    seen: readonly string[],
+    next: readonly string[],
+    live: () => boolean,
+  ): Promise<'ok' | 'stale' | 'changed' | 'error'> {
+    const same = (x: readonly string[], y: readonly string[]) => x.length === y.length && x.every((entry, i) => entry === y[i]);
+    try {
+      const stored = await storage.get(null);
+      if (!live()) return 'stale';
+      if (!same(orderedDomains(registeredDomains(stored), stored[orderKey]), seen) || !same([...next].sort(), [...seen].sort())) return 'changed';
+      // Only the order key is written, so tenant settings can never be overwritten by a move.
+      await storage.set({[orderKey]: [...next]});
+      return 'ok';
+    } catch {
+      return 'error';
+    }
+  }
   function same(a: TenantContext | null, b: TenantContext | null): boolean {
     return !!a?.domain && a.domain === b?.domain && a.account === b.account;
   }
@@ -78,5 +120,5 @@ const AzureTenantBanner = (() => {
       .reduce((total,v,i)=>total+v*[.2126,.7152,.0722][i],0);
     return l > .179 ? '#000' : '#fff';
   }
-  return {key, hex, presets, domain, accountSelector, read, valid, sig, same, foreground};
+  return {key, orderKey, hex, presets, domain, accountSelector, read, valid, sig, orderedDomains, registeredDomains, saveDomainOrder, same, foreground};
 })();

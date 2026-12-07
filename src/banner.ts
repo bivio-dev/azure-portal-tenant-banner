@@ -114,18 +114,28 @@ declare const AzureTenantBannerFallback: Record<'en' | 'ja', Record<string, {mes
       background:color-mix(in srgb,var(--danger) 10%,var(--surface)); }
     .error.ok { border-inline-start-color:var(--ok); background:color-mix(in srgb,var(--ok) 10%,var(--surface)); }
     .actions { padding-top:4px; } .push { margin-inline-start:auto; }
-    .actions button,.row-edit,.row-switch,.row-new-tab { min-height:32px; padding:0 14px; border-radius:4px; font-weight:600;
+    .actions button,.reorder,.row-edit,.row-switch,.row-new-tab,.row-up,.row-down { min-height:32px; padding:0 14px; border-radius:4px; font-weight:600;
       color:var(--text); background:var(--surface); border:1px solid var(--stroke); }
-    :is(.actions button,.row-edit,.row-switch,.row-new-tab):hover:not(:disabled) { background:var(--subtle); }
-    .actions .primary { color:#fff; background:var(--brand); border-color:transparent; }
-    .actions .primary:hover:not(:disabled) { background:var(--brand-hover); }
+    :is(.actions button,.reorder,.row-edit,.row-switch,.row-new-tab,.row-up,.row-down):hover:not(:disabled) { background:var(--subtle); }
+    :is(.actions .primary,.reorder[aria-pressed=true]) { color:#fff; background:var(--brand); border-color:transparent; }
+    :is(.actions .primary,.reorder[aria-pressed=true]):hover:not(:disabled) { background:var(--brand-hover); }
     .actions .danger { color:var(--danger); }
-    :is(.actions button,.row-edit,.row-switch,.row-new-tab):disabled { opacity:.45; }
+    :is(.actions button,.reorder,.row-edit,.row-switch,.row-new-tab,.row-up,.row-down):disabled { opacity:.45; }
 
     .tenant-list { list-style:none; margin:0; padding:4px; display:grid; align-content:start; gap:2px; overflow:auto;
       border:1px solid var(--stroke); border-radius:6px; }
-    .tenant-row { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:4px; }
+    .tenant-row { position:relative; display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:4px; }
     .tenant-row:hover { background:var(--subtle); }
+    /* Pointer-only drag handle; the arrows stay the keyboard and assistive-technology path. */
+    .row-grip { flex:none; display:grid; place-items:center; width:20px; height:30px; color:var(--muted);
+      cursor:grab; touch-action:none; user-select:none; }
+    .row-grip .icon { fill:currentColor; stroke:none; }
+    .row-grip.off { cursor:default; opacity:.45; }
+    .tenant-row.dragging { opacity:.55; } .tenant-row.dragging .row-grip { cursor:grabbing; }
+    /* The insertion line sits in the 2px gap between rows. */
+    .tenant-row:is(.drop-before,.drop-after)::after { content:""; position:absolute; inset-inline:4px; height:2px;
+      border-radius:1px; background:var(--accent); pointer-events:none; }
+    .tenant-row.drop-before::after { top:-2px; } .tenant-row.drop-after::after { bottom:-2px; }
     .row-main { flex:1; min-width:0; display:flex; align-items:center; gap:10px; cursor:pointer; }
     .row-main input { flex:none; width:16px; height:16px; margin:0; accent-color:var(--brand); }
     .chip { flex:none; width:24px; height:24px; border-radius:4px; border:1px solid rgb(0 0 0 / .25); background:var(--neutral); }
@@ -133,8 +143,9 @@ declare const AzureTenantBannerFallback: Record<'en' | 'ja', Record<string, {mes
     .row-domain { font:600 13px/1.3 var(--mono); overflow-wrap:anywhere; }
     .row-name { font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
     .row-note { font-size:11px; font-weight:600; color:var(--accent); } .row-note.warn { color:var(--danger); }
-    .row-edit,.row-switch,.row-new-tab { flex:none; display:grid; place-items:center; width:30px; height:30px; min-height:30px; padding:0; }
-    .tenant-search { width:100%; min-width:0; }
+    .row-edit,.row-switch,.row-new-tab,.row-up,.row-down { flex:none; display:grid; place-items:center; width:30px; height:30px; min-height:30px; padding:0; }
+    .tools { display:flex; gap:8px; } .reorder { flex:none; padding:0 12px; }
+    .tenant-search { flex:1; width:100%; min-width:0; }
     .row-directory { font-size:12px; overflow-wrap:anywhere; }
     .editor { display:grid; gap:10px; padding:12px; border-radius:6px; border:1px solid var(--stroke); }
     /* A long bulk target list scrolls inside its own few lines instead of pushing the tenant list away. */
@@ -152,7 +163,8 @@ declare const AzureTenantBannerFallback: Record<'en' | 'ja', Record<string, {mes
       .tenant-row { gap:4px; padding-inline:4px; }
       .row-main { gap:6px; }
       .chip { width:20px; height:20px; }
-      .row-edit,.row-switch,.row-new-tab { width:28px; height:28px; min-height:28px; }
+      .row-edit,.row-switch,.row-new-tab,.row-up,.row-down { width:28px; height:28px; min-height:28px; }
+      .row-grip { width:16px; }
     }
   `);
   shadow.adoptedStyleSheets = [sheet];
@@ -204,7 +216,8 @@ declare const AzureTenantBannerFallback: Record<'en' | 'ja', Record<string, {mes
           <div class="head">${icon('<path d="M6 4.5h7.5M6 8h7.5M6 11.5h7.5"/><circle cx="3" cy="4.5" r=".7"/><circle cx="3" cy="8" r=".7"/><circle cx="3" cy="11.5" r=".7"/>')}
             <h2>${h('managerTitle')}</h2></div>
           <p class="note">${h('managerNote')}</p>
-          <input class="tenant-search" type="search" aria-label="${h('searchTenants')}" placeholder="${h('searchTenants')}" autocomplete="off">
+          <div class="tools"><input class="tenant-search" type="search" aria-label="${h('searchTenants')}" placeholder="${h('searchTenants')}" autocomplete="off"><button class="reorder" type="button" aria-pressed="false" aria-describedby="azure-tenant-reorder-note">${h('reorder')}</button></div>
+          <p class="note reorder-note" id="azure-tenant-reorder-note" role="status" hidden></p>
           <ul class="tenant-list" aria-label="${h('listLabel')}"></ul>
           <p class="note empty" hidden>${h('emptyList')}</p>
           <div class="editor">
@@ -237,7 +250,8 @@ declare const AzureTenantBannerFallback: Record<'en' | 'ja', Record<string, {mes
   const save = find<HTMLButtonElement>('.save'), remove = find<HTMLButtonElement>('.remove'), error = find('.error');
   const badge = find('.badge'), manageLabel = find('.manage-label'), plusIcon = find('.icon-plus'), settingsIcon = find('.icon-settings');
   const adminButton = find<HTMLButtonElement>('.admin'), adminPanel = find('.admin-panel'), list = find('.tenant-list');
-  const search = find<HTMLInputElement>('.tenant-search'), emptyList = find('.empty');
+  const search = find<HTMLInputElement>('.tenant-search'), emptyList = find('.empty'), editor = find('.editor');
+  const reorderButton = find<HTMLButtonElement>('.reorder'), reorderNote = find('.reorder-note');
   const editorTarget = find('.editor-target'), adminNameField = find('.admin-name-field'), adminName = find<HTMLInputElement>('.admin-name');
   const adminSave = find<HTMLButtonElement>('.admin-save'), adminRemove = find<HTMLButtonElement>('.admin-remove');
   const adminCancel = find<HTMLButtonElement>('.admin-cancel'), adminMessage = find('.admin-message');
@@ -248,13 +262,15 @@ declare const AzureTenantBannerFallback: Record<'en' | 'ja', Record<string, {mes
   // base: fingerprint (tenant.sig) of the stored value when the panel opened; writes require storage to still match it.
   type Edit = {context:VerifiedContext; base:string; style:string; stale:boolean; busy:boolean; note:string};
   type Admin = {context:VerifiedContext; base:Map<string,string>; selected:Set<string>; target:string | null;
-    style:string; picked:boolean; stale:boolean; busy:boolean; note:string; done:string};
-  type Row = {li:HTMLElement; check:HTMLInputElement; chip:HTMLElement; directory:HTMLElement; name:HTMLElement; note:HTMLElement; edit:HTMLButtonElement; switchTo:HTMLButtonElement; newTab:HTMLButtonElement};
+    style:string; picked:boolean; stale:boolean; busy:boolean; reorder:boolean; note:string; done:string};
+  type Row = {li:HTMLElement; grip:HTMLElement; check:HTMLInputElement; chip:HTMLElement; directory:HTMLElement; name:HTMLElement; note:HTMLElement;
+    edit:HTMLButtonElement; switchTo:HTMLButtonElement; newTab:HTMLButtonElement; up:HTMLButtonElement; down:HTMLButtonElement};
   const prefs = new Map<string,TenantPreference>();
   const rows = new Map<string,Row>();
   const directoryNameKey = 'azureTenantBannerDirectory:';
   const directoryNames = new Map<string,string>();
   const observedDirectoryNames = new Map<string,string>();
+  let order: unknown; // raw stored value; tenant.orderedDomains discards anything unusable
   let current: TenantContext | null = null;
   let edit: Edit | null = null;
   let admin: Admin | null = null;
@@ -382,7 +398,7 @@ declare const AzureTenantBannerFallback: Record<'en' | 'ja', Record<string, {mes
   }
   function closeAdmin(restoreFocus = true) {
     if (!admin) return;
-    admin = null; rows.clear(); list.replaceChildren();
+    endDrag(); admin = null; rows.clear(); list.replaceChildren();
     adminPanel.hidden = true; adminButton.setAttribute('aria-expanded', 'false');
     if (restoreFocus) refocus(adminButton);
   }
@@ -400,9 +416,11 @@ declare const AzureTenantBannerFallback: Record<'en' | 'ja', Record<string, {mes
   const make = (tag: string, className: string) => { const el = document.createElement(tag); el.className = className; return el; };
   function buildRows() {
     if (!admin) return;
-    rows.clear();
-    const items = [...admin.base.keys()].sort().map(domain => {
-      const li = make('li', 'tenant-row'), main = make('label', 'row-main');
+    endDrag(); rows.clear();
+    // updateAdmin puts the rows in display order.
+    const items = [...admin.base.keys()].map(domain => {
+      const li = make('li', 'tenant-row'), main = make('label', 'row-main'), grip = make('span', 'row-grip');
+      li.dataset.domain = domain;
       const check = make('input', 'row-check') as HTMLInputElement, chip = make('span', 'chip'), text = make('span', 'row-text');
       const code = make('code', 'row-domain'), name = make('span', 'row-name'), note = make('span', 'row-note');
       const directory = make('span', 'row-directory');
@@ -423,11 +441,31 @@ declare const AzureTenantBannerFallback: Record<'en' | 'ja', Record<string, {mes
         if (check.checked) admin.selected.add(domain); else admin.selected.delete(domain);
         admin.note = admin.done = ''; updateAdmin();
       });
+      const up = make('button', 'row-up') as HTMLButtonElement, down = make('button', 'row-down') as HTMLButtonElement;
+      up.type = down.type = 'button';
+      up.innerHTML = icon('<path d="M8 13V3M4 7l4-4 4 4"/>'); down.innerHTML = icon('<path d="M8 3v10m-4-4 4 4 4-4"/>');
+      up.title = t('moveUp', domain); up.setAttribute('aria-label', up.title);
+      down.title = t('moveDown', domain); down.setAttribute('aria-label', down.title);
       editButton.addEventListener('click', () => startEdit(domain));
       switchButton.addEventListener('click', () => openDirectory(domain, false));
       newTabButton.addEventListener('click', () => openDirectory(domain, true));
-      text.append(code, directory, name, note); main.append(check, chip, text); li.append(main, editButton, switchButton, newTabButton);
-      rows.set(domain, {li, check, chip, directory, name, note, edit:editButton, switchTo:switchButton, newTab:newTabButton});
+      up.addEventListener('click', () => void move(domain, -1));
+      down.addEventListener('click', () => void move(domain, 1));
+      // Hidden from assistive technology: the arrows offer the same moves to keyboard and screen readers.
+      grip.setAttribute('aria-hidden', 'true'); grip.title = t('dragRow', domain);
+      grip.innerHTML = icon('<circle cx="6" cy="4" r="1.1"/><circle cx="10" cy="4" r="1.1"/><circle cx="6" cy="8" r="1.1"/><circle cx="10" cy="8" r="1.1"/><circle cx="6" cy="12" r="1.1"/><circle cx="10" cy="12" r="1.1"/>');
+      grip.addEventListener('pointerdown', event => startDrag(domain, grip, event as PointerEvent));
+      const handleDrag = (type: string, handle: (event: PointerEvent) => void) =>
+        grip.addEventListener(type, event => {
+          const pointer = event as PointerEvent;
+          if (drag?.domain === domain && drag.pointerId === pointer.pointerId) handle(pointer);
+        });
+      handleDrag('pointermove', event => dragTo(event.clientX, event.clientY));
+      handleDrag('pointerup', drop);
+      handleDrag('pointercancel', endDrag);
+      handleDrag('lostpointercapture', endDrag);
+      text.append(code, directory, name, note); main.append(check, chip, text); li.append(grip, main, editButton, switchButton, newTabButton, up, down);
+      rows.set(domain, {li, grip, check, chip, directory, name, note, edit:editButton, switchTo:switchButton, newTab:newTabButton, up, down});
       return li;
     });
     list.replaceChildren(...items);
@@ -454,6 +492,12 @@ declare const AzureTenantBannerFallback: Record<'en' | 'ja', Record<string, {mes
     const lock = a.stale || a.busy;
     const valid = validStyle(a.style);
     const query = fold(search.value.trim());
+    const focused = shadow.activeElement as HTMLButtonElement | null;
+    if (drag && (lock || !a.reorder || !storageReady)) endDrag();
+    // Another tab's order is applied in place, so pending edits, selections and inputs stay as they are.
+    const sequence = tenant.orderedDomains(rows.keys(), order);
+    if (sequence.some((domain, i) => list.children[i] !== rows.get(domain)!.li))
+      list.replaceChildren(...sequence.map(domain => rows.get(domain)!.li));
     let visibleRows = 0;
     for (const [domain, row] of rows) {
       const name = directoryNames.get(domain) ?? '';
@@ -461,7 +505,13 @@ declare const AzureTenantBannerFallback: Record<'en' | 'ja', Record<string, {mes
       row.li.hidden = !match(domain, query);
       if (row.li.hidden) a.selected.delete(domain); else visibleRows++;
     }
-    search.disabled = lock || !!a.target;
+    search.disabled = lock || !!a.target || a.reorder;
+    // Moving among a filtered subset would be ambiguous, so the mode needs the full list.
+    reorderButton.disabled = lock || !!a.target || !!query || !storageReady;
+    reorderButton.setAttribute('aria-pressed', String(a.reorder));
+    reorderNote.textContent = a.reorder ? a.note || (a.stale ? STALE : a.done || t('reorderHint')) : query ? t('reorderFiltered') : '';
+    reorderNote.hidden = !reorderNote.textContent;
+    editor.hidden = a.reorder;
     emptyList.hidden = visibleRows > 0;
     emptyList.textContent = t(rows.size ? 'noSearchResults' : 'emptyList');
     const targets = a.target ? [a.target] : [...a.selected].sort();
@@ -476,10 +526,18 @@ declare const AzureTenantBannerFallback: Record<'en' | 'ja', Record<string, {mes
       row.note.classList.toggle('warn', moved);
       row.note.hidden = !row.note.textContent;
       row.check.checked = a.selected.has(domain);
-      row.check.disabled = row.edit.disabled = lock || !!a.target || moved;
+      row.check.disabled = row.edit.disabled = lock || !!a.target || moved || a.reorder;
       row.newTab.disabled = row.edit.disabled;
       row.switchTo.disabled = row.edit.disabled || domain === current?.domain || (a.picked && a.selected.size > 0);
+      // Reordering swaps the row actions for the drag handle and two arrows so narrow rows do not get more crowded.
+      row.check.hidden = row.edit.hidden = row.switchTo.hidden = row.newTab.hidden = a.reorder;
+      row.grip.hidden = row.up.hidden = row.down.hidden = !a.reorder;
+      row.grip.classList.toggle('off', lock || !storageReady);
+      const at = sequence.indexOf(domain);
+      row.up.disabled = lock || !storageReady || at === 0;
+      row.down.disabled = lock || !storageReady || at === sequence.length - 1;
     }
+    if (focused && list.contains(focused)) keepFocus(focused);
     editorTarget.textContent = a.target ? t('editTarget', a.target) :
       targets.length ? t('bulkTargets', targets.length, targets.join(', ')) : t('bulkNone');
     adminNameField.hidden = adminRemove.hidden = adminCancel.hidden = !a.target;
@@ -500,9 +558,137 @@ declare const AzureTenantBannerFallback: Record<'en' | 'ja', Record<string, {mes
     adminName.value = saved.name; adminStyle.show(saved.style);
     updateAdmin(); adminName.focus();
   }
+  // Rearranging rows drops focus and an edge disables the pressed arrow; keep focus on the same row when possible.
+  function keepFocus(el: HTMLButtonElement) {
+    const row = [...rows.values()].find(r => r.li.contains(el));
+    if (!row || admin?.busy) return;
+    const target = [el, row.up, row.down].find(b => !b.disabled && !b.hidden) ?? adminPanel;
+    if (shadow.activeElement !== target) target.focus();
+  }
+  // The order the user is looking at, which is what a click or drop refers to.
+  const shown = () => [...list.children].map(li => (li as HTMLElement).dataset.domain!);
+  const sameOrder = (x: readonly string[], y: readonly string[]) => x.join('\n') === y.join('\n');
+  // Single order write path for arrows and drops. `seen` is taken before anything can re-render the list.
+  async function saveOrder(domain: string, seen: string[], next: string[], done: string, part: 'up' | 'down' | null) {
+    const a = admin;
+    if (!a || a.busy || !a.reorder || !storageReady || !rows.has(domain)) return;
+    transition();
+    if (a.stale || !tenant.same(a.context, read())) { a.stale = true; updateAdmin(); return; }
+    // The list was re-sorted under the pointer (e.g. another tab's order arrived); the user must look again.
+    if (!sameOrder(shown(), seen)) { a.note = t('orderChanged'); a.done = ''; updateAdmin(); return; }
+    // Saving disables the arrows; parking focus on the panel shows afterwards whether the user moved it elsewhere.
+    const fromRow = !!part && rows.get(domain)!.li.contains(shadow.activeElement);
+    if (fromRow) adminPanel.focus();
+    a.busy = true; a.note = a.done = ''; updateAdmin();
+    const live = () => admin === a && a.reorder && !a.stale && tenant.same(a.context, read());
+    let result = await tenant.saveDomainOrder(chrome.storage.local, seen, next, live);
+    if (result === 'changed') {
+      // Refuse, then show the authoritative list; its change events may not have arrived yet.
+      try { if (await reload(live)) refreshRows(a); } catch { result = 'error'; }
+    }
+    a.busy = false;
+    if (result === 'stale') a.stale = true;
+    if (result === 'error') a.note = t('changeFailed');
+    if (result === 'changed') a.note = t('orderChanged');
+    if (result === 'ok') a.done = done; // onChanged owns the current order, including newer writes from another tab.
+    if (admin !== a) return;
+    updateAdmin();
+    const row = rows.get(domain);
+    if (fromRow && row && shadow.activeElement === adminPanel) keepFocus(part === 'up' ? row.up : row.down);
+  }
+  function move(domain: string, offset: -1 | 1) {
+    const row = rows.get(domain), seen = shown(), at = seen.indexOf(domain);
+    if (!row || (offset < 0 ? row.up : row.down).disabled || at < 0 || !seen[at + offset]) return;
+    const next = [...seen];
+    [next[at], next[at + offset]] = [next[at + offset], next[at]];
+    return saveOrder(domain, seen, next, t(offset < 0 ? 'movedUp' : 'movedDown', domain), offset < 0 ? 'up' : 'down');
+  }
+  // Rows another tab added or removed join or leave the manager; their base is what is now on screen.
+  function refreshRows(a: Admin) {
+    let changed = false;
+    for (const domain of [...a.base.keys()]) {
+      if (!prefs.has(domain)) { a.base.delete(domain); a.selected.delete(domain); changed = true; }
+    }
+    for (const [domain, pref] of prefs) {
+      if (!a.base.has(domain)) { a.base.set(domain, tenant.sig(pref)); changed = true; }
+    }
+    if (changed) buildRows();
+  }
+  let duringReload: Map<string, unknown> | null = null;
+  async function reload(live: () => boolean) {
+    const changes = duringReload = new Map();
+    try {
+      const data = await chrome.storage.local.get(null);
+      if (duringReload !== changes || !live()) return false;
+      for (const [key, value] of changes) data[key] = value;
+      for (const domain of [...prefs.keys()]) if (!(tenant.key + domain in data)) put(tenant.key + domain, undefined);
+      if (!(tenant.orderKey in data)) order = undefined;
+      for (const [key, value] of Object.entries(data)) put(key, value);
+      return true;
+    } finally {
+      if (duringReload === changes) duringReload = null;
+    }
+  }
+
+  // Pointer drag. Cancelling (pointercancel, releasing outside the list or where it started) saves nothing.
+  let drag: {domain:string; pointerId:number; seen:string[]; x:number; y:number; slot:number | null; frame:number} | null = null;
+  function startDrag(domain: string, grip: HTMLElement, event: PointerEvent) {
+    const a = admin;
+    if (event.button !== 0 || drag || !a || !a.reorder || a.busy || a.stale || !storageReady) return;
+    event.preventDefault(); // no text selection or native drag while moving
+    // A pointer that is already released cannot be captured; the drag then just ends on its own events.
+    try { grip.setPointerCapture(event.pointerId); } catch {}
+    drag = {domain, pointerId:event.pointerId, seen:shown(), x:event.clientX, y:event.clientY, slot:null, frame:requestAnimationFrame(autoScroll)};
+    rows.get(domain)!.li.classList.toggle('dragging', true);
+  }
+  function clearLine() {
+    for (const {li} of rows.values()) { li.classList.toggle('drop-before', false); li.classList.toggle('drop-after', false); }
+  }
+  function dragTo(x: number, y: number) {
+    const d = drag!;
+    d.x = x; d.y = y; d.slot = null; clearLine();
+    const box = list.getBoundingClientRect(), items = d.seen.map(domain => rows.get(domain)?.li);
+    if (d.x < box.left || d.x > box.right || d.y < box.top || d.y > box.bottom || items.some(li => !li)) return;
+    // Insert before the first row whose middle is below the pointer.
+    let slot = items.findIndex(li => { const r = li!.getBoundingClientRect(); return d.y < r.top + r.height / 2; });
+    if (slot < 0) slot = items.length;
+    const from = d.seen.indexOf(d.domain);
+    if (slot === from || slot === from + 1) return;
+    d.slot = slot;
+    if (slot < items.length) items[slot]!.classList.toggle('drop-before', true);
+    else items[slot - 1]!.classList.toggle('drop-after', true);
+  }
+  // Holding the pointer near an edge keeps scrolling a long list.
+  function autoScroll() {
+    if (!drag) return;
+    const box = list.getBoundingClientRect();
+    const step = drag.y < box.top + 24 ? -8 : drag.y > box.bottom - 24 ? 8 : 0;
+    if (step && drag.x >= box.left && drag.x <= box.right) {
+      list.scrollTop += step;
+      dragTo(drag.x, drag.y);
+    }
+    drag.frame = requestAnimationFrame(autoScroll);
+  }
+  function drop(event: PointerEvent) {
+    dragTo(event.clientX, event.clientY);
+    const d = drag!, slot = d.slot;
+    endDrag();
+    if (slot === null) return;
+    const next = d.seen.filter(domain => domain !== d.domain);
+    const at = slot > d.seen.indexOf(d.domain) ? slot - 1 : slot;
+    next.splice(at, 0, d.domain);
+    void saveOrder(d.domain, d.seen, next, t('movedTo', d.domain, at + 1, next.length), null);
+  }
+  function endDrag() {
+    if (!drag) return;
+    cancelAnimationFrame(drag.frame);
+    rows.get(drag.domain)?.li.classList.toggle('dragging', false); clearLine();
+    drag = null;
+  }
 
   function render() {
     if (!current) {
+      endDrag();
       if (host.isConnected) host.remove();
       if (document.adoptedStyleSheets.includes(layout))
         document.adoptedStyleSheets = document.adoptedStyleSheets.filter(sheet => sheet !== layout);
@@ -625,7 +811,7 @@ declare const AzureTenantBannerFallback: Record<'en' | 'ja', Record<string, {mes
     close(false);
     sync(); if (!current || current.domain === null || !storageReady) return;
     admin = {context:current, base:new Map([...prefs].map(([domain, pref]) => [domain, tenant.sig(pref)])),
-      selected:new Set(), target:null, style:'#1565C0', picked:false, stale:false, busy:false, note:'', done:''};
+      selected:new Set(), target:null, style:'#1565C0', picked:false, stale:false, busy:false, reorder:false, note:'', done:''};
     search.value = ''; adminStyle.show(admin.style); buildRows();
     adminPanel.hidden = false; adminButton.setAttribute('aria-expanded','true');
     updateAdmin(); adminPanel.focus();
@@ -654,6 +840,10 @@ declare const AzureTenantBannerFallback: Record<'en' | 'ja', Record<string, {mes
     if (!admin || admin.busy) return;
     admin.target = null; admin.picked = false; admin.done = ''; updateAdmin();
   });
+  reorderButton.addEventListener('click', () => {
+    if (!admin || reorderButton.disabled) return;
+    admin.reorder = !admin.reorder; admin.note = admin.done = ''; updateAdmin();
+  });
   adminName.addEventListener('input', () => updateAdmin());
   search.addEventListener('input', () => { if (admin) admin.note = ''; updateAdmin(); });
   shadow.addEventListener('keydown', event => {
@@ -666,17 +856,25 @@ declare const AzureTenantBannerFallback: Record<'en' | 'ja', Record<string, {mes
     if (!event.composedPath().includes(host)) { close(false); closeAdmin(false); closeMore(); }
   }, true);
 
-  // Single write path. Re-reads the exact keys, re-checks the tenant after the await, and refuses if any key no
-  // longer matches what the user saw, so neither a tenant switch nor another tab's edit can be overwritten.
+  // Single write path. Re-reads the keys needed for edits or the full membership for a registration,
+  // then re-checks the active tenant and refuses if any edit target no longer matches what the user saw.
   // shortcut: chrome.storage has no compare-and-set; a write landing between get and set/remove can still be lost.
   async function commit(base: ReadonlyMap<string,string>, next: ReadonlyMap<string,TenantPreference | null>, live: () => boolean) {
     const key = (domain: string) => tenant.key + domain;
     try {
-      const stored = await chrome.storage.local.get([...next.keys()].map(key));
+      const candidates = [...next].filter(([domain, value]) => value && base.get(domain) === tenant.sig(undefined)).map(([domain]) => domain);
+      const stored = await chrome.storage.local.get(candidates.length ? null : [...next.keys()].map(key));
       if (!live()) return 'stale';
       if ([...next.keys()].some(domain => tenant.sig(stored[key(domain)]) !== (base.get(domain) ?? '-'))) return 'conflict';
       const removed = [...next].filter(([, value]) => !value).map(([domain]) => key(domain));
       const written: Record<string,unknown> = Object.fromEntries([...next].filter(([, value]) => value).map(([domain, value]) => [key(domain), value]));
+      // Once the user has saved an order, new registrations join its end in the order they were made instead of
+      // being sorted in; without a saved order the alphabetical default stays.
+      const saved = stored[tenant.orderKey];
+      if (candidates.length && Array.isArray(saved)) {
+        const registered = tenant.registeredDomains(stored).filter(domain => next.get(domain) !== null);
+        written[tenant.orderKey] = [...tenant.orderedDomains(registered, saved), ...candidates];
+      }
       for (const [domain, value] of next) {
         const color = value?.style.toUpperCase(), before = stored[key(domain)];
         if (color && customColor(color) && !savedColors.has(color) &&
@@ -762,6 +960,7 @@ declare const AzureTenantBannerFallback: Record<'en' | 'ja', Record<string, {mes
   adminRemove.addEventListener('click', () => void apply(true));
 
   function put(key: string, value: unknown) {
+    if (key === tenant.orderKey) { order = value; return; }
     if (key.startsWith(directoryNameKey)) {
       const domain = key.slice(directoryNameKey.length);
       if (tenant.domain(domain) !== domain) return;
@@ -787,6 +986,7 @@ declare const AzureTenantBannerFallback: Record<'en' | 'ja', Record<string, {mes
     if (area !== 'local') return;
     for (const [key,{newValue}] of Object.entries(changes)) {
       if (!storageReady) duringLoad.set(key,newValue);
+      duringReload?.set(key,newValue);
       put(key,newValue);
     }
     schedule();
