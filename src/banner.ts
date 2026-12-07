@@ -146,7 +146,8 @@ declare const AzureTenantBannerFallback: Record<'en' | 'ja', Record<string, {mes
     .row-edit,.row-switch,.row-new-tab,.row-up,.row-down { flex:none; display:grid; place-items:center; width:30px; height:30px; min-height:30px; padding:0; }
     .tools { display:flex; gap:8px; } .reorder { flex:none; padding:0 12px; }
     .tenant-search { flex:1; width:100%; min-width:0; }
-    .tenant-search:disabled { opacity:.55; cursor:not-allowed; }
+    .tools:has(> .tenant-search:disabled) { cursor:not-allowed; }
+    .tenant-search:disabled { opacity:.55; pointer-events:none; caret-color:transparent; }
     .row-directory { font-size:12px; overflow-wrap:anywhere; }
     .editor { display:grid; gap:10px; padding:12px; border-radius:6px; border:1px solid var(--stroke); }
     /* A long bulk target list scrolls inside its own few lines instead of pushing the tenant list away. */

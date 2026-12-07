@@ -176,11 +176,17 @@ frame.onload = async () => {
     if (Math.abs(rect(list).top - normalListTop) > 0.5) modeProblems.push('entering reorder moves the list');
     searchTenants.focus();
     if (!searchTenants.disabled || root.activeElement === searchTenants) modeProblems.push('search is not disabled and unfocusable during reorder');
-    if (win.getComputedStyle(searchTenants).cursor !== 'not-allowed') modeProblems.push('disabled search has no unavailable state');
+    const searchBox = rect(searchTenants);
+    const hitSearch = () => root.elementFromPoint(searchBox.left + searchBox.width / 2, searchBox.top + searchBox.height / 2);
+    const disabledSearchStyle = win.getComputedStyle(searchTenants);
+    if (hitSearch() !== searchTenants.parentElement || win.getComputedStyle(hitSearch()).cursor !== 'not-allowed')
+      modeProblems.push('a pointer over disabled search should hit its non-editable container');
+    if (disabledSearchStyle.caretColor !== 'rgba(0, 0, 0, 0)') modeProblems.push('disabled search can paint a caret');
     reorder.click();
     if (Math.abs(rect(list).top - normalListTop) > 0.5) modeProblems.push('leaving reorder moves the list');
     searchTenants.focus();
     if (searchTenants.disabled || root.activeElement !== searchTenants) modeProblems.push('search is not restored after reorder');
+    if (hitSearch() !== searchTenants) modeProblems.push('pointer interaction is not restored after reorder');
     check(!modeProblems.length, modeProblems.join('; '));
     searchTenants.value = 'other'; searchTenants.dispatchEvent(new Event('input'));
     check(tenantRows[0].hidden && !tenantRows[1].hidden, 'search filters again after leaving reorder');
