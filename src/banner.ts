@@ -146,6 +146,7 @@ declare const AzureTenantBannerFallback: Record<'en' | 'ja', Record<string, {mes
     .row-edit,.row-switch,.row-new-tab,.row-up,.row-down { flex:none; display:grid; place-items:center; width:30px; height:30px; min-height:30px; padding:0; }
     .tools { display:flex; gap:8px; } .reorder { flex:none; padding:0 12px; }
     .tenant-search { flex:1; width:100%; min-width:0; }
+    .tenant-search:disabled { opacity:.55; cursor:not-allowed; }
     .row-directory { font-size:12px; overflow-wrap:anywhere; }
     .editor { display:grid; gap:10px; padding:12px; border-radius:6px; border:1px solid var(--stroke); }
     /* A long bulk target list scrolls inside its own few lines instead of pushing the tenant list away. */
@@ -217,9 +218,9 @@ declare const AzureTenantBannerFallback: Record<'en' | 'ja', Record<string, {mes
             <h2>${h('managerTitle')}</h2></div>
           <p class="note">${h('managerNote')}</p>
           <div class="tools"><input class="tenant-search" type="search" aria-label="${h('searchTenants')}" placeholder="${h('searchTenants')}" autocomplete="off"><button class="reorder" type="button" aria-pressed="false" aria-describedby="azure-tenant-reorder-note">${h('reorder')}</button></div>
-          <p class="note reorder-note" id="azure-tenant-reorder-note" role="status" hidden></p>
           <ul class="tenant-list" aria-label="${h('listLabel')}"></ul>
           <p class="note empty" hidden>${h('emptyList')}</p>
+          <p class="note reorder-note" id="azure-tenant-reorder-note" role="status" hidden></p>
           <div class="editor">
             <p class="editor-target"></p>
             <label class="field admin-name-field"><span class="label">${h('nameLabel')}</span><input class="name admin-name" maxlength="64"></label>
@@ -509,7 +510,7 @@ declare const AzureTenantBannerFallback: Record<'en' | 'ja', Record<string, {mes
     // Moving among a filtered subset would be ambiguous, so the mode needs the full list.
     reorderButton.disabled = lock || !!a.target || !!query || !storageReady;
     reorderButton.setAttribute('aria-pressed', String(a.reorder));
-    reorderNote.textContent = a.reorder ? a.note || (a.stale ? STALE : a.done || t('reorderHint')) : query ? t('reorderFiltered') : '';
+    reorderNote.textContent = a.reorder ? a.note || (a.stale ? STALE : a.done) : query ? t('reorderFiltered') : '';
     reorderNote.hidden = !reorderNote.textContent;
     editor.hidden = a.reorder;
     emptyList.hidden = visibleRows > 0;

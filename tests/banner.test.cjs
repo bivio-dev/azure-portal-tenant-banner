@@ -880,7 +880,8 @@ test('reorder mode saves only the order key, and the saved order is read on load
   assert.match(r[A3].up.innerHTML,/<svg/); assert.equal(r[A3].up.textContent,'', 'arrows are icon-only');
   assert.ok(r[A3].edit.disabled && r[A3].check.disabled);
   assert.ok(f.element('.editor').hidden && f.element('.tenant-search').disabled);
-  assert.equal(f.element('.reorder-note').textContent, locales.en.reorderHint.message);
+  assert.equal(f.element('.reorder-note').textContent, '');
+  assert.equal(f.element('.reorder-note').hidden, true, 'entering does not insert an explanation');
   assert.equal(r[B3].down.getAttribute('aria-label'),'Move b.example.com down');
   r[B3].up.click(); await flush();
   assert.deepEqual(plain(f.store[tenant.orderKey]),[C3,B3,A3]);
@@ -890,6 +891,7 @@ test('reorder mode saves only the order key, and the saved order is read on load
   assert.equal(f.element('.reorder-note').textContent,'Moved b.example.com up.');
   f.press('.reorder');
   assert.ok(r[A3].up.hidden && !r[A3].edit.hidden && !r[A3].edit.disabled && !f.element('.editor').hidden, 'leaving restores the actions');
+  assert.equal(f.element('.tenant-search').disabled, false, 'leaving restores search');
 
   const reopened=createFixture({seed:{...f.store, [K('d.example.com')]:pref('D','stripe')}});
   await flush();

@@ -125,9 +125,6 @@
   "reorder": {
     "message": "Reorder"
   },
-  "reorderHint": {
-    "message": "Drag a handle or use the arrow buttons to change the order. Release outside the list to cancel. The order is saved in this browser."
-  },
   "orderChanged": {
     "message": "The list changed elsewhere, so nothing was moved. Check the updated order and try again."
   },

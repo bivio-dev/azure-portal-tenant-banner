@@ -170,15 +170,32 @@ frame.onload = async () => {
     const visibleButtons = row => [...row.querySelectorAll('button')].filter(el => el.getClientRects().length > 0).map(el => el.className).join();
     const order = () => [...root.querySelectorAll('.row-domain')].map(el => el.textContent).join();
     check(!firstRow.querySelector('.row-grip').getClientRects().length, 'the drag handle exists only in reorder mode');
+    const normalListTop = rect(list).top;
+    const modeProblems = [];
+    reorder.click();
+    if (Math.abs(rect(list).top - normalListTop) > 0.5) modeProblems.push('entering reorder moves the list');
+    searchTenants.focus();
+    if (!searchTenants.disabled || root.activeElement === searchTenants) modeProblems.push('search is not disabled and unfocusable during reorder');
+    if (win.getComputedStyle(searchTenants).cursor !== 'not-allowed') modeProblems.push('disabled search has no unavailable state');
+    reorder.click();
+    if (Math.abs(rect(list).top - normalListTop) > 0.5) modeProblems.push('leaving reorder moves the list');
+    searchTenants.focus();
+    if (searchTenants.disabled || root.activeElement !== searchTenants) modeProblems.push('search is not restored after reorder');
+    check(!modeProblems.length, modeProblems.join('; '));
+    searchTenants.value = 'other'; searchTenants.dispatchEvent(new Event('input'));
+    check(tenantRows[0].hidden && !tenantRows[1].hidden, 'search filters again after leaving reorder');
+    searchTenants.value = ''; searchTenants.dispatchEvent(new Event('input'));
     reorder.click();
     check(reorder.getAttribute('aria-pressed') === 'true' && rect(reorder).right <= rect(adminPanel).right &&
       [...tenantRows].every(row => visibleButtons(row) === 'row-up,row-down' && row.scrollWidth <= row.clientWidth &&
         rect(row.querySelector('.row-grip')).width > 0 && rect(row.querySelector('.row-grip')).right <= rect(row.querySelector('.row-main')).left &&
         rect(row.querySelector('.row-down')).right <= rect(row).right),
       'narrow reorder rows show the grip, the label and the two arrows without overflow');
+    const reorderListTop = rect(list).top;
     otherRow.querySelector('.row-up').focus(); otherRow.querySelector('.row-up').click();
     await until(() => order() === 'other.test,example.test' && root.activeElement === otherRow.querySelector('.row-down'),
       'moving a row to the top keeps keyboard focus on its enabled arrow');
+    check(Math.abs(rect(list).top - reorderListTop) <= 0.5, 'the move announcement does not move the list');
     otherRow.querySelector('.row-down').click();
     await until(() => order() === 'example.test,other.test' && root.activeElement === otherRow.querySelector('.row-up'),
       'moving the row back to the bottom keeps focus on the row');
